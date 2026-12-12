@@ -12,15 +12,9 @@
       "until": null
     }
   ],
-  "oneoff": [
-    {
-      "id": "a29720fa",
-      "name": "Test Eintrag",
-      "date": "2027-01-29",
-      "time": "12:00"
-    }
-  ],
+  "oneoff": [],
   "processed_requests": [
-    "8n3EC1lwQTZW"
+    "8n3EC1lwQTZW",
+    "bLwXO7T0Or3u"
   ]
 }
