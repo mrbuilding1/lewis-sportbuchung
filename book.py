@@ -82,10 +82,7 @@ def date_label(d: date) -> str:
 def wait_for_availability(page) -> None:
     """Wartet, bis der Kalender die freien Tage geladen hat (kommt nach dem Seitenaufbau)."""
     try:
-        page.wait_for_function(
-            """() => [...document.querySelectorAll('button[aria-label]')]
-                     .some(b => b.getAttribute('aria-label').includes('Times available'))""",
-            timeout=25000)
+        page.locator('button[aria-label*="Times available"]').first.wait_for(timeout=25000)
     except PWTimeout:
         pass  # in diesem Monat ist evtl. wirklich nichts frei
     page.wait_for_timeout(1000)
