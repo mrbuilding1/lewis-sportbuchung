@@ -93,8 +93,11 @@ def fetch_free_dates(page) -> set:
         for staff in data.get("staffAvailabilityResponse", []):
             for it in staff.get("availabilityItems", []):
                 start = it.get("startDateTime", {}).get("dateTime", "")
-                if (it.get("status") == "BOOKINGSAVAILABILITYSTATUS_SLOTS_AVAILABLE"
-                        and it.get("serviceId") and start[11:16] == SLOT_TIME):
+                # SLOTS_AVAILABLE = Gruppentermin mit freien Plaetzen, AVAILABLE = Trainer frei.
+                # Ob 12:00 wirklich buchbar ist, prueft danach die Seite selbst.
+                if (it.get("status") in ("BOOKINGSAVAILABILITYSTATUS_SLOTS_AVAILABLE",
+                                         "BOOKINGSAVAILABILITYSTATUS_AVAILABLE")
+                        and start[11:16] == SLOT_TIME):
                     free.add(start[:10])
 
     page.on("response", on_response)
