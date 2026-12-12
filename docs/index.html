@@ -47,7 +47,7 @@
  <h1>Sport-Buchungen</h1>
  <div class="card" style="margin-top:16px">
   <label for="pw">Passwort</label><input id="pw" type="password" autocomplete="current-password">
-  <label class="keep"><input type="checkbox" id="keep" checked> Auf diesem Geraet angemeldet bleiben</label>
+  <label class="keep"><input type="checkbox" id="keep" checked> Auf diesem Gerät angemeldet bleiben</label>
   <button class="go" id="login-btn" type="button">Anmelden</button>
   <div class="msg" id="login-msg"></div>
  </div>
@@ -56,11 +56,11 @@
 <section id="app" hidden>
  <header>
   <h1>Sport-Buchungen</h1>
-  <button class="menu-btn" id="menu-btn" type="button">Menue &#9662;</button>
+  <button class="menu-btn" id="menu-btn" type="button">Menü &#9662;</button>
   <div class="menu" id="menu" hidden>
-   <button data-view="v-home" class="on">Uebersicht</button>
+   <button data-view="v-home" class="on">Übersicht</button>
    <button data-view="v-new">Termin eintragen</button>
-   <button data-view="v-rules">Eintraege verwalten</button>
+   <button data-view="v-rules">Einträge verwalten</button>
    <button id="logout">Abmelden</button>
   </div>
  </header>
@@ -84,7 +84,7 @@
      <div><label for="tag">Tag</label><select id="tag"><option value="0">Montag</option><option value="1">Dienstag</option><option value="2">Mittwoch</option><option value="3">Donnerstag</option><option value="4">Freitag</option></select></div>
      <div><label for="zeit">Uhrzeit</label><select id="zeit"><option>07:00</option><option>08:00</option><option>09:00</option><option>10:00</option><option>11:00</option><option selected>12:00</option><option>13:00</option><option>14:00</option><option>15:00</option><option>16:00</option><option>17:00</option><option>18:00</option><option>19:00</option></select></div>
     </div>
-    <label for="dauer">Fuer wie lange</label><select id="dauer"><option value="1">1 Woche</option><option value="2">2 Wochen</option><option value="4">4 Wochen</option><option value="8">8 Wochen</option><option value="12">12 Wochen</option><option value="0">Unbegrenzt</option></select>
+    <label for="dauer">Für wie lange</label><select id="dauer"><option value="1">1 Woche</option><option value="2">2 Wochen</option><option value="4">4 Wochen</option><option value="8">8 Wochen</option><option value="12">12 Wochen</option><option value="0">Unbegrenzt</option></select>
    </div>
    <div id="one" hidden>
     <div class="row">
@@ -94,14 +94,14 @@
    </div>
    <button class="go" id="send" type="button">Eintragen</button>
    <div class="msg" id="msg"></div>
-   <div class="hint">Wird innerhalb einer Stunde uebernommen (Bestaetigung per Push) und gebucht, sobald der Termin buchbar ist (bis 20 Tage im Voraus). Nur Uhrzeiten aus dem Kursplan koennen gebucht werden.</div>
+   <div class="hint">Wird innerhalb einer Stunde übernommen (Bestätigung per Push) und gebucht, sobald der Termin buchbar ist (bis 20 Tage im Voraus). Nur Uhrzeiten aus dem Kursplan können gebucht werden.</div>
   </div>
  </div>
 
  <div id="v-rules" class="view" hidden>
   <h2>Wiederholungen und Einzeltermine</h2><ul id="rules"></ul>
   <div class="msg" id="rules-msg"></div>
-  <div class="hint">Entfernen stoppt kuenftige Buchungen. Schon gebuchte Termine bleiben bestehen.</div>
+  <div class="hint">Entfernen stoppt künftige Buchungen. Schon gebuchte Termine bleiben bestehen.</div>
  </div>
 </section>
 
@@ -187,7 +187,7 @@ function render(data) {
   const b = [...data.booked].sort((x, y) => (x.date + x.time + x.name).localeCompare(y.date + y.time + y.name));
   const up = b.filter(x => x.date >= today), past = b.filter(x => x.date < today).reverse().slice(0, 30);
   const row = (x, cls) => `<li class="${cls}"><span><b>${esc(x.name)}</b> &middot; ${TAGE[de(wd(x.date))]}, ${fmt(x.date)}` +
-    `${x.unsure ? ' <span class="warn">bitte pruefen</span>' : ""}</span><span class="t">${esc(x.time)}</span></li>`;
+    `${x.unsure ? ' <span class="warn">bitte prüfen</span>' : ""}</span><span class="t">${esc(x.time)}</span></li>`;
   $("n-up").textContent = up.length; $("n-all").textContent = b.length;
   $("up").innerHTML = up.map(x => row(x, "up")).join("") || '<li class="empty">Noch nichts gebucht</li>';
   $("past").innerHTML = past.map(x => row(x, "past")).join("") || '<li class="empty">Noch keine</li>';
@@ -195,7 +195,7 @@ function render(data) {
       `${esc(r.time)} &middot; ${r.until ? "bis " + fmt(r.until) : "unbegrenzt"}</span><button class="del" data-id="${esc(r.id)}">Entfernen</button></li>`)
     .concat(data.oneoff.map(o => `<li><span><b>${esc(o.name)}</b> &middot; einmalig ${KURZ[de(wd(o.date))]} ${fmt(o.date)} ` +
       `${esc(o.time)}</span><button class="del" data-id="${esc(o.id)}">Entfernen</button></li>`));
-  $("rules").innerHTML = rules.join("") || '<li class="empty">Keine Eintraege</li>';
+  $("rules").innerHTML = rules.join("") || '<li class="empty">Keine Einträge</li>';
   document.querySelectorAll(".del").forEach(btn => btn.onclick = () => {
     if (confirm("Diesen Eintrag entfernen? Schon gebuchte Termine bleiben bestehen."))
       send({type: "delete", id: btn.dataset.id}, "rules-msg", "Gesendet. Wird innerhalb einer Stunde entfernt.");
@@ -237,14 +237,14 @@ async function send(payload, msgId, okText) {
 $("send").onclick = () => {
   const name = $("name").value.trim();
   const say = t => { $("msg").textContent = t; $("msg").className = "msg err"; };
-  if (!/^[A-Za-zÀ-ÿ' .\-]{1,40}$/.test(name)) return say("Bitte einen gueltigen Namen eingeben.");
+  if (!/^[A-Za-zÀ-ÿ' .\-]{1,40}$/.test(name)) return say("Bitte einen gültigen Namen eingeben.");
   if (mode === "recurring")
     send({type: "recurring", name, weekday: +$("tag").value, time: $("zeit").value, weeks: +$("dauer").value},
-         "msg", "Gesendet. Eine Bestaetigung kommt per Push-Nachricht.");
+         "msg", "Gesendet. Eine Bestätigung kommt per Push-Nachricht.");
   else {
-    if (!$("datum").value) return say("Bitte ein Datum waehlen.");
+    if (!$("datum").value) return say("Bitte ein Datum wählen.");
     send({type: "oneoff", name, date: $("datum").value, time: $("zeit1").value},
-         "msg", "Gesendet. Eine Bestaetigung kommt per Push-Nachricht.");
+         "msg", "Gesendet. Eine Bestätigung kommt per Push-Nachricht.");
   }
 };
 </script>

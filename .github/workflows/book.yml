@@ -2,7 +2,7 @@ name: Sport buchen
 
 on:
   schedule:
-    - cron: "15 * * * *"   # stuendlich (holt neue Eintraege von der Webseite ab)
+    - cron: "15 * * * *"   # stündlich (holt neue Einträge von der Webseite ab)
   workflow_dispatch:
     inputs:
       dry_run:
@@ -29,7 +29,7 @@ jobs:
           # Geheimer Kanalname, unter Settings > Secrets > Actions als NTFY_TOPIC hinterlegt.
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
           BOOKING_PIN: ${{ secrets.BOOKING_PIN }}
-          # SCHARF_GESCHALTET: "nein" = automatische Laeufe buchen nur zum Test.
+          # SCHARF_GESCHALTET: "nein" = automatische Läufe buchen nur zum Test.
           SCHARF_GESCHALTET: "ja"
           DRY_RUN: ${{ github.event.inputs.dry_run || '' }}
         run: python book.py

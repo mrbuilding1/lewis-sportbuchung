@@ -1,7 +1,7 @@
-"""Erzeugt docs/index.html: passwortgeschuetzte Uebersicht und Formular.
+"""Erzeugt docs/index.html: passwortgeschützte Übersicht und Formular.
 
-Die Seite enthaelt die Daten nur verschluesselt (Inhalt von data.enc). Erst nach Eingabe
-des Passworts entschluesselt der Browser sie (PBKDF2 + AES-GCM, wie store.py).
+Die Seite enthält die Daten nur verschlüsselt (Inhalt von data.enc). Erst nach Eingabe
+des Passworts entschlüsselt der Browser sie (PBKDF2 + AES-GCM, wie store.py).
 """
 import json
 from pathlib import Path
@@ -13,7 +13,7 @@ TAGE = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag"]
 
 def build() -> None:
     blob = (HERE / "data.enc").read_text().strip() if (HERE / "data.enc").exists() else "null"
-    json.loads(blob)  # muss gueltiges JSON sein
+    json.loads(blob)  # muss gültiges JSON sein
     opt_tage = "".join(f'<option value="{i}">{t}</option>' for i, t in enumerate(TAGE))
     opt_zeit = "".join(f'<option{" selected" if z == "12:00" else ""}>{z}</option>' for z in ZEITEN)
     opt_dauer = "".join(f'<option value="{w}">{w} Woche{"n" if w > 1 else ""}</option>' for w in (1, 2, 4, 8, 12)) \
@@ -74,7 +74,7 @@ TEMPLATE = r"""<!DOCTYPE html>
  <h1>Sport-Buchungen</h1>
  <div class="card" style="margin-top:16px">
   <label for="pw">Passwort</label><input id="pw" type="password" autocomplete="current-password">
-  <label class="keep"><input type="checkbox" id="keep" checked> Auf diesem Geraet angemeldet bleiben</label>
+  <label class="keep"><input type="checkbox" id="keep" checked> Auf diesem Gerät angemeldet bleiben</label>
   <button class="go" id="login-btn" type="button">Anmelden</button>
   <div class="msg" id="login-msg"></div>
  </div>
@@ -83,11 +83,11 @@ TEMPLATE = r"""<!DOCTYPE html>
 <section id="app" hidden>
  <header>
   <h1>Sport-Buchungen</h1>
-  <button class="menu-btn" id="menu-btn" type="button">Menue &#9662;</button>
+  <button class="menu-btn" id="menu-btn" type="button">Menü &#9662;</button>
   <div class="menu" id="menu" hidden>
-   <button data-view="v-home" class="on">Uebersicht</button>
+   <button data-view="v-home" class="on">Übersicht</button>
    <button data-view="v-new">Termin eintragen</button>
-   <button data-view="v-rules">Eintraege verwalten</button>
+   <button data-view="v-rules">Einträge verwalten</button>
    <button id="logout">Abmelden</button>
   </div>
  </header>
@@ -111,7 +111,7 @@ TEMPLATE = r"""<!DOCTYPE html>
      <div><label for="tag">Tag</label><select id="tag">__TAGE__</select></div>
      <div><label for="zeit">Uhrzeit</label><select id="zeit">__ZEIT__</select></div>
     </div>
-    <label for="dauer">Fuer wie lange</label><select id="dauer">__DAUER__</select>
+    <label for="dauer">Für wie lange</label><select id="dauer">__DAUER__</select>
    </div>
    <div id="one" hidden>
     <div class="row">
@@ -121,14 +121,14 @@ TEMPLATE = r"""<!DOCTYPE html>
    </div>
    <button class="go" id="send" type="button">Eintragen</button>
    <div class="msg" id="msg"></div>
-   <div class="hint">Wird innerhalb einer Stunde uebernommen (Bestaetigung per Push) und gebucht, sobald der Termin buchbar ist (bis 20 Tage im Voraus). Nur Uhrzeiten aus dem Kursplan koennen gebucht werden.</div>
+   <div class="hint">Wird innerhalb einer Stunde übernommen (Bestätigung per Push) und gebucht, sobald der Termin buchbar ist (bis 20 Tage im Voraus). Nur Uhrzeiten aus dem Kursplan können gebucht werden.</div>
   </div>
  </div>
 
  <div id="v-rules" class="view" hidden>
   <h2>Wiederholungen und Einzeltermine</h2><ul id="rules"></ul>
   <div class="msg" id="rules-msg"></div>
-  <div class="hint">Entfernen stoppt kuenftige Buchungen. Schon gebuchte Termine bleiben bestehen.</div>
+  <div class="hint">Entfernen stoppt künftige Buchungen. Schon gebuchte Termine bleiben bestehen.</div>
  </div>
 </section>
 
@@ -214,7 +214,7 @@ function render(data) {
   const b = [...data.booked].sort((x, y) => (x.date + x.time + x.name).localeCompare(y.date + y.time + y.name));
   const up = b.filter(x => x.date >= today), past = b.filter(x => x.date < today).reverse().slice(0, 30);
   const row = (x, cls) => `<li class="${cls}"><span><b>${esc(x.name)}</b> &middot; ${TAGE[de(wd(x.date))]}, ${fmt(x.date)}` +
-    `${x.unsure ? ' <span class="warn">bitte pruefen</span>' : ""}</span><span class="t">${esc(x.time)}</span></li>`;
+    `${x.unsure ? ' <span class="warn">bitte prüfen</span>' : ""}</span><span class="t">${esc(x.time)}</span></li>`;
   $("n-up").textContent = up.length; $("n-all").textContent = b.length;
   $("up").innerHTML = up.map(x => row(x, "up")).join("") || '<li class="empty">Noch nichts gebucht</li>';
   $("past").innerHTML = past.map(x => row(x, "past")).join("") || '<li class="empty">Noch keine</li>';
@@ -222,7 +222,7 @@ function render(data) {
       `${esc(r.time)} &middot; ${r.until ? "bis " + fmt(r.until) : "unbegrenzt"}</span><button class="del" data-id="${esc(r.id)}">Entfernen</button></li>`)
     .concat(data.oneoff.map(o => `<li><span><b>${esc(o.name)}</b> &middot; einmalig ${KURZ[de(wd(o.date))]} ${fmt(o.date)} ` +
       `${esc(o.time)}</span><button class="del" data-id="${esc(o.id)}">Entfernen</button></li>`));
-  $("rules").innerHTML = rules.join("") || '<li class="empty">Keine Eintraege</li>';
+  $("rules").innerHTML = rules.join("") || '<li class="empty">Keine Einträge</li>';
   document.querySelectorAll(".del").forEach(btn => btn.onclick = () => {
     if (confirm("Diesen Eintrag entfernen? Schon gebuchte Termine bleiben bestehen."))
       send({type: "delete", id: btn.dataset.id}, "rules-msg", "Gesendet. Wird innerhalb einer Stunde entfernt.");
@@ -264,14 +264,14 @@ async function send(payload, msgId, okText) {
 $("send").onclick = () => {
   const name = $("name").value.trim();
   const say = t => { $("msg").textContent = t; $("msg").className = "msg err"; };
-  if (!/^[A-Za-zÀ-ÿ' .\-]{1,40}$/.test(name)) return say("Bitte einen gueltigen Namen eingeben.");
+  if (!/^[A-Za-zÀ-ÿ' .\-]{1,40}$/.test(name)) return say("Bitte einen gültigen Namen eingeben.");
   if (mode === "recurring")
     send({type: "recurring", name, weekday: +$("tag").value, time: $("zeit").value, weeks: +$("dauer").value},
-         "msg", "Gesendet. Eine Bestaetigung kommt per Push-Nachricht.");
+         "msg", "Gesendet. Eine Bestätigung kommt per Push-Nachricht.");
   else {
-    if (!$("datum").value) return say("Bitte ein Datum waehlen.");
+    if (!$("datum").value) return say("Bitte ein Datum wählen.");
     send({type: "oneoff", name, date: $("datum").value, time: $("zeit1").value},
-         "msg", "Gesendet. Eine Bestaetigung kommt per Push-Nachricht.");
+         "msg", "Gesendet. Eine Bestätigung kommt per Push-Nachricht.");
   }
 };
 </script>

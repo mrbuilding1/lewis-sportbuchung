@@ -1,8 +1,8 @@
-"""Verschluesselte Ablage aller Daten (Buchungen + Plan) in data.enc.
+"""Verschlüsselte Ablage aller Daten (Buchungen + Plan) in data.enc.
 
-Das Repository ist oeffentlich, deshalb liegt nichts im Klartext darin. Schluessel:
+Das Repository ist öffentlich, deshalb liegt nichts im Klartext darin. Schlüssel:
 PBKDF2-SHA256 aus dem Passwort (Secret BOOKING_PIN), dann AES-256-GCM.
-Die Webseite entschluesselt dieselbe Datei im Browser mit demselben Passwort.
+Die Webseite entschlüsselt dieselbe Datei im Browser mit demselben Passwort.
 """
 import base64
 import json
@@ -46,7 +46,7 @@ def decrypt(blob: dict, password: str) -> dict:
 def load(password: str) -> dict:
     if DATA.exists():
         data = decrypt(json.loads(DATA.read_text()), password)
-    else:  # einmalige Uebernahme der alten Klartext-Dateien
+    else:  # einmalige Übernahme der alten Klartext-Dateien
         data = json.loads(json.dumps(DEFAULT))
         if OLD_STATE.exists():
             data["booked"] = json.loads(OLD_STATE.read_text()).get("booked", [])

@@ -1,21 +1,21 @@
 """
 Bucht automatisch die "Drop In Session" (TASS S&C, Microsoft Bookings).
 
-Alle Daten liegen verschluesselt in data.enc (siehe store.py). Was gebucht wird:
+Alle Daten liegen verschlüsselt in data.enc (siehe store.py). Was gebucht wird:
   - recurring: wiederkehrende Termine (Name, Wochentage, Uhrzeit, bis wann)
   - oneoff:    einmalige Termine (Name, Datum, Uhrzeit)
-Neue Eintraege kommen ueber das Formular auf der Webseite (docs/index.html). Das Formular
+Neue Einträge kommen über das Formular auf der Webseite (docs/index.html). Das Formular
 schickt sie an einen ntfy-Kanal, der sich aus der PIN ergibt; dieses Skript holt sie dort ab.
 
-Erlaubtes Buchungsfenster laut Seite: fruehestens 30 Tage, spaetestens 24 h vorher.
+Erlaubtes Buchungsfenster laut Seite: frühestens 30 Tage, spätestens 24 h vorher.
 Gebucht wird alles, was im Fenster liegt (max. DAYS_AHEAD Tage) und noch nicht
-gebucht ist. Nach jeder Buchung kommt eine Push-Nachricht ueber ntfy.
+gebucht ist. Nach jeder Buchung kommt eine Push-Nachricht über ntfy.
 
 Umgebungsvariablen:
-  NTFY_TOPIC   ntfy-Kanal fuer Benachrichtigungen (Secret)
-  BOOKING_PIN  Passwort fuer Webseite, Formular und Datenverschluesselung (Secret)
+  NTFY_TOPIC   ntfy-Kanal für Benachrichtigungen (Secret)
+  BOOKING_PIN  Passwort für Webseite, Formular und Datenverschlüsselung (Secret)
   DAYS_AHEAD   wie viele Tage im Voraus maximal gebucht wird (Standard: 20, max 29)
-  DRY_RUN      "1" = alles ausfuellen, aber NICHT auf "Book" klicken
+  DRY_RUN      "1" = alles ausfüllen, aber NICHT auf "Book" klicken
 """
 import hashlib
 import json
@@ -54,7 +54,7 @@ def request_topic(pin: str) -> str:
 
 
 def notify(title: str, message: str, tags: str = "") -> None:
-    # Die Protokolle auf GitHub sind oeffentlich: keine Namen oder Termine ausgeben.
+    # Die Protokolle auf GitHub sind öffentlich: keine Namen oder Termine ausgeben.
     print(f"[notify] Nachricht gesendet ({tags or 'info'})", flush=True)
     if not NTFY_TOPIC:
         return
@@ -78,7 +78,7 @@ def now() -> datetime:
 # ---------------------------------------------------------------- Anfragen vom Formular
 
 def fetch_requests(plan: dict) -> bool:
-    """Holt neue Eintraege aus dem Formular und traegt sie in plan.json ein."""
+    """Holt neue Einträge aus dem Formular und trägt sie in plan.json ein."""
     if not BOOKING_PIN:
         return False
     url = f"https://ntfy.sh/{request_topic(BOOKING_PIN)}/json?poll=1&since=24h"
@@ -121,14 +121,14 @@ def handle_request(plan: dict, r: dict) -> None:
     name = str(r.get("name", "")).strip()
     t = str(r.get("time", ""))
     if not NAME_RE.match(name):
-        raise ValueError("ungueltiger Name")
+        raise ValueError("ungültiger Name")
     if not TIME_RE.match(t):
-        raise ValueError("ungueltige Uhrzeit")
+        raise ValueError("ungültige Uhrzeit")
     if kind == "recurring":
         wd = int(r.get("weekday", -1))
         weeks = int(r.get("weeks", 0))
         if not 0 <= wd <= 6 or not 0 <= weeks <= 52:
-            raise ValueError("ungueltiger Tag oder Dauer")
+            raise ValueError("ungültiger Tag oder Dauer")
         until = (now().date() + timedelta(weeks=weeks)).isoformat() if weeks else None
         plan["recurring"].append({"id": uuid.uuid4().hex[:8], "name": name, "weekdays": [wd],
                                   "time": t, "until": until})
@@ -137,9 +137,9 @@ def handle_request(plan: dict, r: dict) -> None:
     elif kind == "oneoff":
         d = date.fromisoformat(str(r.get("date", "")))
         if not now().date() <= d <= now().date() + timedelta(days=60):
-            raise ValueError("Datum liegt nicht in den naechsten 60 Tagen")
+            raise ValueError("Datum liegt nicht in den nächsten 60 Tagen")
         plan["oneoff"].append({"id": uuid.uuid4().hex[:8], "name": name, "date": d.isoformat(), "time": t})
-        notify(f"Neu: {name}, einmalig {pretty(d, t)} 📅", "Wird gebucht, sobald es moeglich ist.", "calendar")
+        notify(f"Neu: {name}, einmalig {pretty(d, t)} 📅", "Wird gebucht, sobald es möglich ist.", "calendar")
     else:
         raise ValueError("unbekannter Typ")
 
@@ -200,7 +200,7 @@ def dump(page, tag: str) -> None:
 
 
 def fetch_free_slots(page, PWTimeout) -> set:
-    """Liest freie (datum, uhrzeit) direkt aus den Daten der Seite (diesen und naechsten Monat)."""
+    """Liest freie (datum, uhrzeit) direkt aus den Daten der Seite (diesen und nächsten Monat)."""
     free = set()
 
     def on_response(r):
@@ -213,7 +213,7 @@ def fetch_free_slots(page, PWTimeout) -> set:
         for staff in data.get("staffAvailabilityResponse", []):
             for it in staff.get("availabilityItems", []):
                 start = it.get("startDateTime", {}).get("dateTime", "")
-                # Ob die Uhrzeit wirklich buchbar ist, prueft danach die Seite selbst.
+                # Ob die Uhrzeit wirklich buchbar ist, prüft danach die Seite selbst.
                 if it.get("status") in ("BOOKINGSAVAILABILITYSTATUS_SLOTS_AVAILABLE",
                                         "BOOKINGSAVAILABILITYSTATUS_AVAILABLE"):
                     free.add((start[:10], start[11:16]))
@@ -236,7 +236,7 @@ def fetch_free_slots(page, PWTimeout) -> set:
 
 
 def try_book(page, d: date, t: str, name: str, PWTimeout) -> str:
-    """Gibt 'booked', 'dry', 'unavailable', 'unsure' oder 'error:<text>' zurueck."""
+    """Gibt 'booked', 'dry', 'unavailable', 'unsure' oder 'error:<text>' zurück."""
     page.goto(LOAD_URL, wait_until="domcontentloaded")
     page.locator(DAY_BUTTONS).first.wait_for(state="attached", timeout=45000)
     day = page.locator(f'[role=button][aria-label^="{date_label(d)}"]')
@@ -282,11 +282,11 @@ def try_book(page, d: date, t: str, name: str, PWTimeout) -> str:
 
 def main() -> int:
     if not BOOKING_PIN:
-        print("Secret BOOKING_PIN fehlt: ohne Passwort koennen die Daten nicht gelesen werden.")
+        print("Secret BOOKING_PIN fehlt: ohne Passwort können die Daten nicht gelesen werden.")
         return 1
     import store
     data = store.load(BOOKING_PIN)
-    state = plan = data  # Buchungen und Plan liegen zusammen in der verschluesselten Datei
+    state = plan = data  # Buchungen und Plan liegen zusammen in der verschlüsselten Datei
 
     fetch_requests(plan)
     booked = {(b["date"], b["time"], b["name"]) for b in state["booked"]}
@@ -328,8 +328,8 @@ def main() -> int:
                 entry["unsure"] = True
                 state["booked"].append(entry)
                 store.save(data, BOOKING_PIN)
-                notify(f"Bitte pruefen: {name}, {label} ❓",
-                       f"Buchen wurde abgeschickt, aber die Bestaetigung war unklar. Bitte nachsehen: {URL}",
+                notify(f"Bitte prüfen: {name}, {label} ❓",
+                       f"Buchen wurde abgeschickt, aber die Bestätigung war unklar. Bitte nachsehen: {URL}",
                        "question")
             elif result == "dry":
                 dry_hits.append(f"{name} {label}")
@@ -342,7 +342,7 @@ def main() -> int:
     state["booked"].sort(key=lambda b: (b["date"], b["time"], b["name"]))
     store.save(data, BOOKING_PIN)
     if DRY_RUN:
-        body = ("Waere gebucht worden: " + ", ".join(dry_hits)) if dry_hits else "Gerade ist kein passender Termin frei."
+        body = ("Wäre gebucht worden: " + ", ".join(dry_hits)) if dry_hits else "Gerade ist kein passender Termin frei."
         notify("Testlauf fertig 🧪", body + "\nEs wurde nichts gebucht.", "test_tube")
     return 1 if failures else 0
 
