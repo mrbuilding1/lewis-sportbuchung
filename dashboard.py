@@ -138,9 +138,9 @@ TEMPLATE = r"""<!DOCTYPE html>
   const cv = document.getElementById("bg"), cx = cv.getContext("2d");
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const R = 70, H = R * Math.sqrt(3) / 2, hexes = [];
-  for (let q = -14; q <= 14; q++) for (let r = -14; r <= 14; r++) {
+  for (let q = -20; q <= 20; q++) for (let r = -20; r <= 20; r++) {
     const x = q * 1.5 * R, y = (r + (q & 1) / 2) * 2 * H;
-    if (Math.hypot(x, y) < 1500) hexes.push({x, y, ph: Math.random() * 6.28, sp: 0.15 + Math.random() * 0.2});
+    if (Math.hypot(x, y) < 2100) hexes.push({x, y, ph: Math.random() * 6.28, sp: 0.15 + Math.random() * 0.2});
   }
   let W, Hh, dpr;
   const size = () => { dpr = Math.min(devicePixelRatio || 1, 2); W = innerWidth; Hh = innerHeight;
@@ -167,7 +167,7 @@ TEMPLATE = r"""<!DOCTYPE html>
       const ctr = proj(h.x, h.y, z, a);
       const light = Math.max(0, 1 - Math.hypot(h.x - lx, h.y - ly) / 650);
       return {pts, depth: ctr[2], z, light};
-    }).filter(o => o.depth > 60).sort((p, q) => q.depth - p.depth);
+    }).filter(o => o.depth > 120).sort((p, q) => q.depth - p.depth);
     for (const o of list) {
       const fog = Math.max(0, Math.min(1, 1.15 - o.depth / 2600));
       const lift = (o.z + 22) / 44;
