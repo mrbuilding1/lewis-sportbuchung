@@ -29,7 +29,7 @@ jobs:
         env:
           # Geheimer Kanalname, unter Settings > Secrets > Actions als NTFY_TOPIC hinterlegt.
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
-          # SCHARF_GESCHALTET: "ja" = automatische Laeufe buchen noch nicht wirklich.
+          # SCHARF_GESCHALTET: "nein" = automatische Laeufe buchen nur zum Test.
           SCHARF_GESCHALTET: "ja"
           DRY_RUN: ${{ github.event.inputs.dry_run || '' }}
         run: python book.py
