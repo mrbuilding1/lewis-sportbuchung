@@ -26,8 +26,11 @@ jobs:
       - run: pip install playwright==1.49.1 && python -m playwright install --with-deps chromium
       - name: Buchen
         env:
-          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
-          DRY_RUN: ${{ github.event.inputs.dry_run || '0' }}
+          # Privates Repo: der Kanalname ist nur fuer euch sichtbar.
+          NTFY_TOPIC: lewis-sport-3d148de793d1
+          # SCHARF_GESCHALTET: "nein" = automatische Laeufe buchen noch nicht wirklich.
+          SCHARF_GESCHALTET: "nein"
+          DRY_RUN: ${{ github.event.inputs.dry_run || '' }}
         run: python book.py
       - name: Buchungsliste speichern
         if: always()

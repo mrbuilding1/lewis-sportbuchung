@@ -8,7 +8,7 @@ nicht in bookings.json steht. Nach jeder Buchung kommt eine Push-Nachricht ueber
 ntfy aufs Handy.
 
 Einstellungen ueber Umgebungsvariablen:
-  NTFY_TOPIC   geheimer ntfy-Kanalname (Pflicht fuer Benachrichtigungen)
+  NTFY_TOPIC   ntfy-Kanalname ntfy-Kanalname (Pflicht fuer Benachrichtigungen)
   NAME         Name im Formular (Standard: Lewis)
   DAYS_AHEAD   wie viele Tage im Voraus maximal gebucht wird (Standard: 28, max 29)
   DRY_RUN      "1" = alles ausfuellen, aber NICHT auf "Book" klicken
@@ -29,7 +29,8 @@ WEEKDAYS = {0: "Montag", 3: "Donnerstag", 4: "Freitag"}  # Mo, Do, Fr
 SLOT_TIME = "12:00"
 NAME = os.environ.get("NAME", "Lewis")
 DAYS_AHEAD = min(int(os.environ.get("DAYS_AHEAD", "28")), 29)
-DRY_RUN = os.environ.get("DRY_RUN") == "1"
+DRY_RUN = os.environ.get("DRY_RUN") == "1" or (
+    os.environ.get("DRY_RUN", "") == "" and os.environ.get("SCHARF_GESCHALTET", "ja") != "ja")
 NTFY_TOPIC = os.environ.get("NTFY_TOPIC", "").strip()
 STATE = Path(__file__).with_name("bookings.json")
 
@@ -166,6 +167,8 @@ def main() -> int:
                        "question")
             elif result == "dry":
                 print(f"DRY_RUN: {pretty} waere gebucht worden")
+                notify(f"Testlauf: {pretty} waere gebucht worden 🧪",
+                       "Nur ein Test, es wurde nichts gebucht.", "test_tube")
             elif result.startswith("error"):
                 failures += 1
                 notify(f"Buchung fehlgeschlagen: {pretty} ⚠️",
