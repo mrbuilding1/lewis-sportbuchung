@@ -9,7 +9,7 @@ Bucht automatisch die TASS S&C "Drop In Session" am Montag, Donnerstag und Freit
 
 ## Handy einrichten (Lewis)
 1. App **ntfy** installieren (App Store / Google Play).
-2. "+" tippen und den geheimen Kanalnamen abonnieren (steht in `.github/workflows/book.yml` bei `NTFY_TOPIC`).
+2. "+" tippen und den geheimen Kanalnamen abonnieren (der geheime Kanalname, den Moritz hat).
 3. Fertig. Jede Buchung erscheint als Nachricht, die App zeigt alle bisherigen.
 
 ## Testlauf
