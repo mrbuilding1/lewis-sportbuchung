@@ -1,6 +1,16 @@
 {
   "recurring": [
-    {"id": "lewis", "name": "Lewis", "weekdays": [0, 3, 4], "time": "12:00", "until": null}
+    {
+      "id": "lewis",
+      "name": "Lewis",
+      "weekdays": [
+        0,
+        3,
+        4
+      ],
+      "time": "12:00",
+      "until": null
+    }
   ],
   "oneoff": [],
   "processed_requests": []
