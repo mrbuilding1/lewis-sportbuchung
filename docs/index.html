@@ -5,10 +5,8 @@
 <title>Sport-Buchungen</title>
 <style>
  :root{--gold:#d4af37;--gold2:#f5d77a;--bg:#0a0a0b;--card:rgba(20,20,22,.88);--line:rgba(212,175,55,.28);--text:#f1ede4;--muted:#a59f90}
- body{font-family:-apple-system,system-ui,sans-serif;margin:0;color:var(--text);min-height:100vh;background-color:var(--bg);
-   background-image:radial-gradient(circle at 85% 8%,rgba(245,215,122,.22),transparent 38%),
-     radial-gradient(circle at 10% 90%,rgba(212,175,55,.14),transparent 40%),
-     url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='90.00' height='51.96'><path d='M30.0 0.0 L15.0 26.0 L-15.0 26.0 L-30.0 0.0 L-15.0 -26.0 L15.0 -26.0Z M120.0 0.0 L105.0 26.0 L75.0 26.0 L60.0 0.0 L75.0 -26.0 L105.0 -26.0Z M30.0 52.0 L15.0 77.9 L-15.0 77.9 L-30.0 52.0 L-15.0 26.0 L15.0 26.0Z M120.0 52.0 L105.0 77.9 L75.0 77.9 L60.0 52.0 L75.0 26.0 L105.0 26.0Z M75.0 26.0 L60.0 52.0 L30.0 52.0 L15.0 26.0 L30.0 0.0 L60.0 0.0Z' fill='none' stroke='%23d4af37' stroke-opacity='0.22' stroke-width='1.2'/></svg>");background-attachment:fixed}
+ body{font-family:-apple-system,system-ui,sans-serif;margin:0;color:var(--text);min-height:100vh;background:var(--bg)}
+ #bg{position:fixed;inset:0;width:100vw;height:100vh;z-index:-1;display:block}
  main{max-width:560px;margin:0 auto;padding:20px 16px 48px}
  header{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px;position:relative}
  h1{font-size:21px;margin:0;letter-spacing:.06em;text-transform:uppercase;
@@ -43,7 +41,7 @@
  #login{max-width:340px;margin:90px auto 0;text-align:left}
  .keep{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--muted);margin-top:12px}
  .keep input{width:auto;accent-color:var(--gold)}
-</style></head><body><main>
+</style></head><body><canvas id="bg" aria-hidden="true"></canvas><main>
 
 <section id="login">
  <h1>Sport-Buchungen</h1>
@@ -108,6 +106,58 @@
 </section>
 
 <script>
+// ---- 3D-Wabenhintergrund (langsam bewegt) ----
+(() => {
+  const cv = document.getElementById("bg"), cx = cv.getContext("2d");
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const R = 70, H = R * Math.sqrt(3) / 2, hexes = [];
+  for (let q = -14; q <= 14; q++) for (let r = -14; r <= 14; r++) {
+    const x = q * 1.5 * R, y = (r + (q & 1) / 2) * 2 * H;
+    if (Math.hypot(x, y) < 1500) hexes.push({x, y, ph: Math.random() * 6.28, sp: 0.15 + Math.random() * 0.2});
+  }
+  let W, Hh, dpr;
+  const size = () => { dpr = Math.min(devicePixelRatio || 1, 2); W = innerWidth; Hh = innerHeight;
+    cv.width = W * dpr; cv.height = Hh * dpr; cx.setTransform(dpr, 0, 0, dpr, 0, 0); };
+  size(); addEventListener("resize", size);
+  const tilt = 1.0, D = 900;
+  function proj(x, y, z, a) {
+    const c = Math.cos(a), s = Math.sin(a);
+    const rx = x * c - y * s, ry = x * s + y * c;
+    const py = ry * Math.cos(tilt) - z * Math.sin(tilt), pz = ry * Math.sin(tilt) + z * Math.cos(tilt) + D;
+    const f = Math.max(W, Hh) * 0.9;
+    return [W / 2 + f * rx / pz, Hh * 0.42 + f * py / pz, pz];
+  }
+  function frame(ms) {
+    const t = still ? 0 : ms / 1000;
+    const a = t * 0.012;                                   // sehr langsame Drehung
+    const lx = Math.cos(t * 0.05) * 500, ly = Math.sin(t * 0.04) * 400;   // wandernder Lichtpunkt
+    cx.fillStyle = "#08080a"; cx.fillRect(0, 0, W, Hh);
+    const list = hexes.map(h => {
+      const z = 22 * Math.sin(t * h.sp * 0.5 + h.ph);     // Waben heben und senken sich
+      const pts = [];
+      for (let k = 0; k < 6; k++) { const an = k * Math.PI / 3;
+        pts.push(proj(h.x + R * 0.94 * Math.cos(an), h.y + R * 0.94 * Math.sin(an), z, a)); }
+      const ctr = proj(h.x, h.y, z, a);
+      const light = Math.max(0, 1 - Math.hypot(h.x - lx, h.y - ly) / 650);
+      return {pts, depth: ctr[2], z, light};
+    }).filter(o => o.depth > 60).sort((p, q) => q.depth - p.depth);
+    for (const o of list) {
+      const fog = Math.max(0, Math.min(1, 1.15 - o.depth / 2600));
+      const lift = (o.z + 22) / 44;
+      cx.beginPath(); o.pts.forEach(([x, y], k) => k ? cx.lineTo(x, y) : cx.moveTo(x, y)); cx.closePath();
+      const g = 14 + lift * 10 + o.light * 18;
+      cx.fillStyle = `rgba(${g + 4},${g + 2},${g},${0.95 * fog})`; cx.fill();
+      const al = fog * (0.12 + o.light * 0.75 + lift * 0.12);
+      cx.strokeStyle = `rgba(212,175,55,${al * 0.35})`; cx.lineWidth = 5; cx.stroke();
+      cx.strokeStyle = `rgba(245,215,122,${al})`; cx.lineWidth = 1.2; cx.stroke();
+    }
+    const v = cx.createRadialGradient(W / 2, Hh / 2, Math.min(W, Hh) * 0.2, W / 2, Hh / 2, Math.max(W, Hh) * 0.8);
+    v.addColorStop(0, "rgba(0,0,0,0)"); v.addColorStop(1, "rgba(0,0,0,0.75)");
+    cx.fillStyle = v; cx.fillRect(0, 0, W, Hh);
+    if (!still) requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})();
 const BLOB = {"v": 1, "iter": 310000, "salt": "E7udmYiI3+nQ65XMFyUxmA==", "iv": "5Ut5C8O/V/Brwhvc", "ct": "CAby/RX3M1ZULJSyc2nDHTyZrFwIt7xTP6ejZgdV8cI72MYoaU4vyO8RhbM7zNAIqrkACZr4oVf51CP3Vg8C8T6OYdsmjXdSD8BkUyGej7CH/p9B97xB2y6COuTy67JvsARH32eAUgIPoiu6ilmyBnobGOlvw3M4b8rJPD4IbQIrHgxGYeH9Lt5jyDyGl7jOHa4V4FkENvQRvbmgpgM7lVB4NPaKbnO5HOmLzBNN9o0nPBAwmEQ/GhHaJJXWh+BO7qDe5JcLAgQfHrtGWYFGU6KoS5zZfhtcfSWd3UrhrDLSU2JKFh9Yw5l4KqrQrG+cWUHNu3+h30pRK3f+1Z+45GXhS6iO/7lyRpo0tUNGv5GZ1dZls12Ek0oGHZExYBQpFADvBaK7hqG7AWc="};
 const TAGE = ["Montag","Dienstag","Mittwoch","Donnerstag","Freitag","Samstag","Sonntag"];
 const KURZ = ["Mo","Di","Mi","Do","Fr","Sa","So"];
