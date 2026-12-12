@@ -26,8 +26,9 @@ from playwright.sync_api import sync_playwright, TimeoutError as PWTimeout
 URL = "https://bookings.cloud.microsoft/book/TASSSCBookingPage@ComputingServices.onmicrosoft.com/"
 # Die Seite leitet sonst nach dem Laden auf diese Adresse um und baut sich neu auf.
 LOAD_URL = URL + "?ismsaljsauthenabled=true"
-# Kalendertage haben aria-labels wie "Thursday, December 17, 2026. Times available"
-DAY_BUTTONS = 'button[aria-label*="No available times"], button[aria-label*="Times available"]'
+# Kalendertage sind <div role="button" data-value="2026-12-17T00:00:00.000Z"
+#   aria-label="Thursday, December 17, 2026. Times available">
+DAY_BUTTONS = '[role=button][data-value]'
 TZ = ZoneInfo("Europe/London")
 WEEKDAYS = {0: "Montag", 3: "Donnerstag", 4: "Freitag"}  # Mo, Do, Fr
 SLOT_TIME = "12:00"
@@ -135,7 +136,7 @@ def fetch_free_dates(page) -> set:
 def wait_for_availability(page) -> None:
     """Wartet, bis der Kalender die freien Tage geladen hat (kommt nach dem Seitenaufbau)."""
     try:
-        page.locator('button[aria-label*="Times available"]').first.wait_for(timeout=15000)
+        page.locator('[role=button][data-value][aria-label*="Times available"]').first.wait_for(timeout=15000)
     except PWTimeout:
         pass  # in diesem Monat ist evtl. wirklich nichts frei
     page.wait_for_timeout(1000)
@@ -144,7 +145,7 @@ def wait_for_availability(page) -> None:
 def open_month(page, d: date) -> None:
     """Blaettert im Kalender vor, bis der Monat von d sichtbar ist."""
     for _ in range(3):
-        if page.locator(f'button[aria-label^="{date_label(d)}"]').count():
+        if page.locator(f'[role=button][aria-label^="{date_label(d)}"]').count():
             return
         page.get_by_role("button", name="Next month").click()
         wait_for_availability(page)
@@ -156,7 +157,7 @@ def try_book(page, d: date) -> str:
     page.locator(DAY_BUTTONS).first.wait_for(state="attached", timeout=45000)
     wait_for_availability(page)
     open_month(page, d)
-    day_btn = page.locator(f'button[aria-label^="{date_label(d)}"]')
+    day_btn = page.locator(f'[role=button][aria-label^="{date_label(d)}"]')
     if not day_btn.count():
         labels = page.locator(DAY_BUTTONS).evaluate_all(
             "els => els.slice(0, 4).map(e => e.getAttribute('aria-label') + ' | ' + e.innerText)")
