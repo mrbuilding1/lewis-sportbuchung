@@ -83,6 +83,17 @@ def date_label(d: date) -> str:
     return d.strftime("%A, %B %d, %Y")
 
 
+def dump(page, tag: str) -> None:
+    """Speichert Screenshot und HTML zur Fehlersuche (debug/)."""
+    Path("debug").mkdir(exist_ok=True)
+    try:
+        page.screenshot(path=f"debug/{tag}.png", full_page=True)
+        Path(f"debug/{tag}.html").write_text(page.content())
+        print(f"  Debug gespeichert: debug/{tag}.png, URL {page.url}", flush=True)
+    except Exception as e:
+        print(f"  Debug fehlgeschlagen: {e}", flush=True)
+
+
 def fetch_free_dates(page) -> set:
     """Liest die freien 12:00-Termine direkt aus der Antwort der Seite (diesen und naechsten Monat)."""
     free = set()
@@ -106,7 +117,11 @@ def fetch_free_dates(page) -> set:
 
     page.on("response", on_response)
     page.goto(LOAD_URL, wait_until="domcontentloaded")
-    page.locator(DAY_BUTTONS).first.wait_for(timeout=45000)
+    try:
+        page.locator(DAY_BUTTONS).first.wait_for(state="attached", timeout=45000)
+    except PWTimeout:
+        dump(page, "laden")
+        raise
     page.wait_for_timeout(5000)
     try:
         page.get_by_role("button", name="Next month").click(timeout=5000)
@@ -138,7 +153,7 @@ def open_month(page, d: date) -> None:
 def try_book(page, d: date) -> str:
     """Gibt 'booked', 'dry', 'unavailable' oder 'error:<text>' zurueck."""
     page.goto(LOAD_URL, wait_until="domcontentloaded")
-    page.locator(DAY_BUTTONS).first.wait_for(timeout=45000)
+    page.locator(DAY_BUTTONS).first.wait_for(state="attached", timeout=45000)
     wait_for_availability(page)
     open_month(page, d)
     day_btn = page.locator(f'button[aria-label^="{date_label(d)}"]')
@@ -146,7 +161,7 @@ def try_book(page, d: date) -> str:
         labels = page.locator(DAY_BUTTONS).evaluate_all(
             "els => els.slice(0, 4).map(e => e.getAttribute('aria-label') + ' | ' + e.innerText)")
         print(f"  Kalendertag {date_label(d)} nicht gefunden. Beispiele: {labels}", flush=True)
-        print(f"  URL: {page.url}", flush=True)
+        dump(page, "tag-" + d.isoformat())
         return "unavailable"
     if "No available times" in (day_btn.first.get_attribute("aria-label") or ""):
         return "unavailable"
