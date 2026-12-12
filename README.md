@@ -1,16 +1,11 @@
-# Lewis Sport-Buchung
+# Sport-Buchung
 
-Bucht automatisch die TASS S&C "Drop In Session" am Montag, Donnerstag und Freitag um 12:00 (Londoner Zeit).
+Bucht automatisch Termine der "Drop In Session" (Microsoft Bookings) nach einem Plan.
 
-- Laeuft taeglich zweimal ueber GitHub Actions (`.github/workflows/book.yml`).
-- Bucht jeden passenden freien Termin zwischen 24 Stunden und 20 Tagen im Voraus.
-- Schickt nach jeder Buchung eine Push-Nachricht ueber die App **ntfy**.
-- Alle Buchungen stehen in `bookings.json`.
+- Laeuft stuendlich ueber GitHub Actions (`.github/workflows/book.yml`).
+- Bucht passende freie Termine zwischen 24 Stunden und 20 Tagen im Voraus.
+- Alle Daten (Buchungen, Plan) liegen verschluesselt in `data.enc` (siehe `store.py`).
+- Die Webseite in `docs/` ist passwortgeschuetzt und entschluesselt die Daten erst im Browser.
+- Benachrichtigungen per Push ueber die App ntfy.
 
-## Handy einrichten (Lewis)
-1. App **ntfy** installieren (App Store / Google Play).
-2. "+" tippen und den geheimen Kanalnamen abonnieren (der geheime Kanalname, den Moritz hat).
-3. Fertig. Jede Buchung erscheint als Nachricht, die App zeigt alle bisherigen.
-
-## Testlauf
-GitHub -> Actions -> "Sport buchen" -> "Run workflow" mit `dry_run = 1`: fuellt alles aus, klickt aber nicht auf "Book".
+Secrets: `NTFY_TOPIC` (Benachrichtigungskanal), `BOOKING_PIN` (Passwort).

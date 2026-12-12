@@ -1,19 +1,19 @@
 """
 Bucht automatisch die "Drop In Session" (TASS S&C, Microsoft Bookings).
 
-Was gebucht wird, steht in plan.json:
+Alle Daten liegen verschluesselt in data.enc (siehe store.py). Was gebucht wird:
   - recurring: wiederkehrende Termine (Name, Wochentage, Uhrzeit, bis wann)
   - oneoff:    einmalige Termine (Name, Datum, Uhrzeit)
 Neue Eintraege kommen ueber das Formular auf der Webseite (docs/index.html). Das Formular
 schickt sie an einen ntfy-Kanal, der sich aus der PIN ergibt; dieses Skript holt sie dort ab.
 
 Erlaubtes Buchungsfenster laut Seite: fruehestens 30 Tage, spaetestens 24 h vorher.
-Gebucht wird alles, was im Fenster liegt (max. DAYS_AHEAD Tage) und noch nicht in
-bookings.json steht. Nach jeder Buchung kommt eine Push-Nachricht ueber ntfy.
+Gebucht wird alles, was im Fenster liegt (max. DAYS_AHEAD Tage) und noch nicht
+gebucht ist. Nach jeder Buchung kommt eine Push-Nachricht ueber ntfy.
 
 Umgebungsvariablen:
   NTFY_TOPIC   ntfy-Kanal fuer Benachrichtigungen (Secret)
-  BOOKING_PIN  PIN fuer das Formular auf der Webseite (Secret)
+  BOOKING_PIN  Passwort fuer Webseite, Formular und Datenverschluesselung (Secret)
   DAYS_AHEAD   wie viele Tage im Voraus maximal gebucht wird (Standard: 20, max 29)
   DRY_RUN      "1" = alles ausfuellen, aber NICHT auf "Book" klicken
 """
@@ -42,8 +42,6 @@ DRY_RUN = os.environ.get("DRY_RUN") == "1" or (
 NTFY_TOPIC = os.environ.get("NTFY_TOPIC", "").strip()
 BOOKING_PIN = os.environ.get("BOOKING_PIN", "").strip()
 HERE = Path(__file__).parent
-STATE = HERE / "bookings.json"
-PLAN = HERE / "plan.json"
 NAME_RE = re.compile(r"^[A-Za-zÀ-ÿ' .\-]{1,40}$")
 TIME_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 
@@ -56,7 +54,8 @@ def request_topic(pin: str) -> str:
 
 
 def notify(title: str, message: str, tags: str = "") -> None:
-    print(f"[notify] {title}: {message}", flush=True)
+    # Die Protokolle auf GitHub sind oeffentlich: keine Namen oder Termine ausgeben.
+    print(f"[notify] Nachricht gesendet ({tags or 'info'})", flush=True)
     if not NTFY_TOPIC:
         return
     req = urllib.request.Request(
@@ -65,15 +64,7 @@ def notify(title: str, message: str, tags: str = "") -> None:
     try:
         urllib.request.urlopen(req, timeout=20).read()
     except Exception as e:  # Benachrichtigung darf die Buchung nicht stoppen
-        print(f"ntfy fehlgeschlagen: {e}")
-
-
-def load(path: Path, default: dict) -> dict:
-    return json.loads(path.read_text()) if path.exists() else default
-
-
-def save(path: Path, data: dict) -> None:
-    path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
+        print(f"ntfy fehlgeschlagen: {e.__class__.__name__}")
 
 
 def pretty(d: date, t: str) -> str:
@@ -94,7 +85,7 @@ def fetch_requests(plan: dict) -> bool:
     try:
         lines = urllib.request.urlopen(url, timeout=20).read().decode().splitlines()
     except Exception as e:
-        print(f"Anfragen abholen fehlgeschlagen: {e}")
+        print(f"Anfragen abholen fehlgeschlagen: {e.__class__.__name__}")
         return False
     done = set(plan.setdefault("processed_requests", []))
     changed = False
@@ -290,31 +281,32 @@ def try_book(page, d: date, t: str, name: str, PWTimeout) -> str:
 # ---------------------------------------------------------------- Ablauf
 
 def main() -> int:
-    state = load(STATE, {"booked": []})
-    for b in state["booked"]:
-        b.setdefault("name", "Lewis")
-    plan = load(PLAN, {"recurring": [], "oneoff": []})
+    if not BOOKING_PIN:
+        print("Secret BOOKING_PIN fehlt: ohne Passwort koennen die Daten nicht gelesen werden.")
+        return 1
+    import store
+    data = store.load(BOOKING_PIN)
+    state = plan = data  # Buchungen und Plan liegen zusammen in der verschluesselten Datei
 
     fetch_requests(plan)
     booked = {(b["date"], b["time"], b["name"]) for b in state["booked"]}
     expire_oneoffs(plan, booked)
-    save(PLAN, plan)
+    store.save(data, BOOKING_PIN)
 
     todo = targets(plan, booked)
-    print(f"Zu buchen: {[(d.isoformat(), t, n) for d, t, n in todo]}", flush=True)
+    print(f"Offene Termine im Buchungsfenster: {len(todo)}", flush=True)
     if not todo:
-        save(STATE, state)
         return 0
 
     from playwright.sync_api import sync_playwright, TimeoutError as PWTimeout
 
-    failures, dry_hits = 0, []
+    failures, dry_hits, counts = 0, [], {}
     with sync_playwright() as p:
         browser = p.chromium.launch()
         page = browser.new_page(locale="en-US", timezone_id="Europe/London")
         page.set_default_timeout(20000)
         free = fetch_free_slots(page, PWTimeout)
-        print(f"Frei: {sorted(free)}", flush=True)
+        print(f"Freie Zeitfenster gefunden: {len(free)}", flush=True)
         for d, t, name in todo:
             if (d.isoformat(), t) not in free:
                 continue
@@ -323,19 +315,19 @@ def main() -> int:
                 result = try_book(page, d, t, name, PWTimeout)
             except Exception as e:
                 result = f"error:{e.__class__.__name__}: {str(e)[:200]}"
-            print(d, t, name, result, flush=True)
+            counts[result.split(":")[0]] = counts.get(result.split(":")[0], 0) + 1
             entry = {"date": d.isoformat(), "time": t, "name": name,
                      "booked_at": now().isoformat(timespec="minutes")}
             if result == "booked":
                 state["booked"].append(entry)
-                save(STATE, state)
+                store.save(data, BOOKING_PIN)
                 total = sum(1 for b in state["booked"] if b["name"] == name)
                 notify(f"Gebucht: {name}, {label} ✅", f"Drop In Session ist gebucht ({name}: Buchung Nr. {total}).",
                        "white_check_mark")
             elif result == "unsure":
                 entry["unsure"] = True
                 state["booked"].append(entry)
-                save(STATE, state)
+                store.save(data, BOOKING_PIN)
                 notify(f"Bitte pruefen: {name}, {label} ❓",
                        f"Buchen wurde abgeschickt, aber die Bestaetigung war unklar. Bitte nachsehen: {URL}",
                        "question")
@@ -346,8 +338,9 @@ def main() -> int:
                 notify(f"Buchung fehlgeschlagen: {name}, {label} ⚠️", f"Bitte selbst buchen: {URL}\n({result})",
                        "warning")
         browser.close()
+    print(f"Ergebnis: {counts}", flush=True)
     state["booked"].sort(key=lambda b: (b["date"], b["time"], b["name"]))
-    save(STATE, state)
+    store.save(data, BOOKING_PIN)
     if DRY_RUN:
         body = ("Waere gebucht worden: " + ", ".join(dry_hits)) if dry_hits else "Gerade ist kein passender Termin frei."
         notify("Testlauf fertig 🧪", body + "\nEs wurde nichts gebucht.", "test_tube")
