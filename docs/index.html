@@ -37,6 +37,14 @@
      background:linear-gradient(135deg,var(--gold2),var(--gold));box-shadow:0 0 16px rgba(212,175,55,.35)}
  .del{border:1px solid rgba(239,68,68,.5);background:transparent;color:#f87171;border-radius:6px;padding:5px 9px;font-size:12px}
  .msg{margin-top:10px;font-size:14px;min-height:18px} .ok{color:#86efac} .err{color:#f87171}
+ details.friend{background:var(--card);border:1px solid var(--line);border-radius:12px;margin-bottom:10px;overflow:hidden}
+ details.friend summary{list-style:none;cursor:pointer;display:flex;justify-content:space-between;align-items:center;padding:14px 16px;font-size:16px}
+ details.friend summary::-webkit-details-marker{display:none}
+ details.friend summary b{color:var(--gold2)} details.friend summary span{color:var(--muted);font-size:13px}
+ details.friend[open] summary{border-bottom:1px solid rgba(212,175,55,.2)}
+ details.friend .inner{padding:4px 12px 14px} details.friend h3{font-size:12px;color:var(--gold);letter-spacing:.08em;text-transform:uppercase;margin:12px 4px 6px}
+ details.friend ul{background:transparent;border:0;box-shadow:none} details.friend li{padding:10px 4px}
+ .small{margin-top:10px;width:100%;padding:9px;border:1px solid var(--line);background:transparent;color:var(--gold2);border-radius:8px;font-size:14px}
  .hint{font-size:12px;color:var(--muted);margin-top:8px}
  #login{max-width:340px;margin:90px auto 0;text-align:left}
  .keep{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--muted);margin-top:12px}
@@ -60,18 +68,14 @@
   <div class="menu" id="menu" hidden>
    <button data-view="v-home" class="on">Übersicht</button>
    <button data-view="v-new">Termin eintragen</button>
-   <button data-view="v-rules">Einträge verwalten</button>
+   <button data-view="v-rules">Freunde verwalten</button>
    <button id="logout">Abmelden</button>
   </div>
  </header>
 
  <div id="v-home" class="view">
-  <div class="stats">
-   <div class="stat"><b id="n-up">0</b><span>kommende</span></div>
-   <div class="stat"><b id="n-all">0</b><span>insgesamt gebucht</span></div>
-  </div>
   <h2>Kommende Termine</h2><ul id="up"></ul>
-  <h2>Vergangene Termine</h2><ul id="past"></ul>
+  <button class="go" id="to-friends" type="button">Freunde verwalten</button>
  </div>
 
  <div id="v-new" class="view" hidden>
@@ -99,7 +103,9 @@
  </div>
 
  <div id="v-rules" class="view" hidden>
-  <h2>Wiederholungen und Einzeltermine</h2><ul id="rules"></ul>
+  <h2>Freunde verwalten</h2>
+  <div class="hint" style="margin:0 0 10px">Auf einen Namen tippen, um die Termine zu sehen.</div>
+  <div id="friends"></div>
   <div class="msg" id="rules-msg"></div>
   <div class="hint">Entfernen stoppt künftige Buchungen. Schon gebuchte Termine bleiben bestehen.</div>
  </div>
@@ -185,21 +191,37 @@ const de = js => (js + 6) % 7;                                  // 0 = Montag
 function render(data) {
   const today = new Date().toISOString().slice(0, 10);
   const b = [...data.booked].sort((x, y) => (x.date + x.time + x.name).localeCompare(y.date + y.time + y.name));
-  const up = b.filter(x => x.date >= today), past = b.filter(x => x.date < today).reverse().slice(0, 30);
-  const row = (x, cls) => `<li class="${cls}"><span><b>${esc(x.name)}</b> &middot; ${TAGE[de(wd(x.date))]}, ${fmt(x.date)}` +
-    `${x.unsure ? ' <span class="warn">bitte prüfen</span>' : ""}</span><span class="t">${esc(x.time)}</span></li>`;
-  $("n-up").textContent = up.length; $("n-all").textContent = b.length;
-  $("up").innerHTML = up.map(x => row(x, "up")).join("") || '<li class="empty">Noch nichts gebucht</li>';
-  $("past").innerHTML = past.map(x => row(x, "past")).join("") || '<li class="empty">Noch keine</li>';
-  const rules = data.recurring.map(r => `<li><span><b>${esc(r.name)}</b> &middot; jeden ${r.weekdays.map(w => KURZ[w]).join(", ")} ` +
-      `${esc(r.time)} &middot; ${r.until ? "bis " + fmt(r.until) : "unbegrenzt"}</span><button class="del" data-id="${esc(r.id)}">Entfernen</button></li>`)
-    .concat(data.oneoff.map(o => `<li><span><b>${esc(o.name)}</b> &middot; einmalig ${KURZ[de(wd(o.date))]} ${fmt(o.date)} ` +
-      `${esc(o.time)}</span><button class="del" data-id="${esc(o.id)}">Entfernen</button></li>`));
-  $("rules").innerHTML = rules.join("") || '<li class="empty">Keine Einträge</li>';
+  const up = b.filter(x => x.date >= today);
+  const when = x => `${TAGE[de(wd(x.date))]}, ${fmt(x.date)}`;
+  const warn = x => x.unsure ? ' <span class="warn">bitte prüfen</span>' : "";
+  $("up").innerHTML = up.map(x => `<li><span><b>${esc(x.name)}</b> &middot; ${when(x)}${warn(x)}</span>` +
+    `<span class="t">${esc(x.time)}</span></li>`).join("") || '<li class="empty">Noch nichts gebucht</li>';
+
+  // Freunde: alle Namen aus Plan und Buchungen
+  const names = [...new Set([...data.recurring.map(r => r.name), ...data.oneoff.map(o => o.name), ...b.map(x => x.name)])]
+    .sort((x, y) => x.localeCompare(y, "de"));
+  $("friends").innerHTML = names.map(n => {
+    const mine = up.filter(x => x.name === n);
+    const rules = data.recurring.filter(r => r.name === n).map(r =>
+        `<li><span>jeden ${r.weekdays.map(w => KURZ[w]).join(", ")} ${esc(r.time)} &middot; ${r.until ? "bis " + fmt(r.until) : "unbegrenzt"}</span>` +
+        `<button class="del" data-id="${esc(r.id)}">Entfernen</button></li>`)
+      .concat(data.oneoff.filter(o => o.name === n).map(o =>
+        `<li><span>einmalig ${KURZ[de(wd(o.date))]} ${fmt(o.date)} ${esc(o.time)}</span>` +
+        `<button class="del" data-id="${esc(o.id)}">Entfernen</button></li>`));
+    const past = b.filter(x => x.name === n && x.date < today).length;
+    return `<details class="friend"><summary><b>${esc(n)}</b><span>${mine.length} kommend</span></summary><div class="inner">
+      <h3>Kommende Termine</h3><ul>${mine.map(x => `<li><span>${when(x)}${warn(x)}</span><span class="t">${esc(x.time)}</span></li>`).join("")
+        || '<li class="empty">Keine</li>'}</ul>
+      <h3>Automatisch buchen</h3><ul>${rules.join("") || '<li class="empty">Nichts eingetragen</li>'}</ul>
+      ${past ? `<div class="hint">Schon ${past} vergangene Termine.</div>` : ""}
+      <button class="small add-for" data-name="${esc(n)}" type="button">Termin für ${esc(n)} eintragen</button>
+    </div></details>`;
+  }).join("") || '<div class="hint">Noch keine Freunde eingetragen.</div>';
   document.querySelectorAll(".del").forEach(btn => btn.onclick = () => {
     if (confirm("Diesen Eintrag entfernen? Schon gebuchte Termine bleiben bestehen."))
       send({type: "delete", id: btn.dataset.id}, "rules-msg", "Gesendet. Wird innerhalb einer Stunde entfernt.");
   });
+  document.querySelectorAll(".add-for").forEach(btn => btn.onclick = () => { $("name").value = btn.dataset.name; show("v-new"); });
 }
 
 async function login(pw, remember) {
@@ -215,11 +237,13 @@ $("pw").onkeydown = e => { if (e.key === "Enter") $("login-btn").click(); };
 if (localStorage.getItem("pw")) login(localStorage.getItem("pw"), true);
 
 $("menu-btn").onclick = () => { $("menu").hidden = !$("menu").hidden; };
-document.querySelectorAll("[data-view]").forEach(btn => btn.onclick = () => {
-  document.querySelectorAll(".view").forEach(v => v.hidden = v.id !== btn.dataset.view);
-  document.querySelectorAll("[data-view]").forEach(x => x.classList.toggle("on", x === btn));
-  $("menu").hidden = true;
-});
+function show(view) {
+  document.querySelectorAll(".view").forEach(v => v.hidden = v.id !== view);
+  document.querySelectorAll("[data-view]").forEach(x => x.classList.toggle("on", x.dataset.view === view));
+  $("menu").hidden = true; scrollTo(0, 0);
+}
+document.querySelectorAll("[data-view]").forEach(btn => btn.onclick = () => show(btn.dataset.view));
+$("to-friends").onclick = () => show("v-rules");
 $("logout").onclick = () => { localStorage.removeItem("pw"); location.reload(); };
 
 let mode = "recurring";
