@@ -10,7 +10,7 @@ ntfy aufs Handy.
 Einstellungen ueber Umgebungsvariablen:
   NTFY_TOPIC   ntfy-Kanalname ntfy-Kanalname (Pflicht fuer Benachrichtigungen)
   NAME         Name im Formular (Standard: Lewis)
-  DAYS_AHEAD   wie viele Tage im Voraus maximal gebucht wird (Standard: 28, max 29)
+  DAYS_AHEAD   wie viele Tage im Voraus maximal gebucht wird (Standard: 20, max 29)
   DRY_RUN      "1" = alles ausfuellen, aber NICHT auf "Book" klicken
 """
 import json
@@ -26,11 +26,13 @@ from playwright.sync_api import sync_playwright, TimeoutError as PWTimeout
 URL = "https://bookings.cloud.microsoft/book/TASSSCBookingPage@ComputingServices.onmicrosoft.com/"
 # Die Seite leitet sonst nach dem Laden auf diese Adresse um und baut sich neu auf.
 LOAD_URL = URL + "?ismsaljsauthenabled=true"
+# Kalendertage haben aria-labels wie "Thursday, December 17, 2026. Times available"
+DAY_BUTTONS = 'button[aria-label*="No available times"], button[aria-label*="Times available"]'
 TZ = ZoneInfo("Europe/London")
 WEEKDAYS = {0: "Montag", 3: "Donnerstag", 4: "Freitag"}  # Mo, Do, Fr
 SLOT_TIME = "12:00"
 NAME = os.environ.get("NAME", "Lewis")
-DAYS_AHEAD = min(int(os.environ.get("DAYS_AHEAD", "28")), 29)
+DAYS_AHEAD = min(int(os.environ.get("DAYS_AHEAD", "20")), 29)
 DRY_RUN = os.environ.get("DRY_RUN") == "1" or (
     os.environ.get("DRY_RUN", "") == "" and os.environ.get("SCHARF_GESCHALTET", "ja") != "ja")
 NTFY_TOPIC = os.environ.get("NTFY_TOPIC", "").strip()
@@ -104,7 +106,7 @@ def fetch_free_dates(page) -> set:
 
     page.on("response", on_response)
     page.goto(LOAD_URL, wait_until="domcontentloaded")
-    page.locator('[aria-label="Select a date."] button').first.wait_for(timeout=45000)
+    page.locator(DAY_BUTTONS).first.wait_for(timeout=45000)
     page.wait_for_timeout(5000)
     try:
         page.get_by_role("button", name="Next month").click(timeout=5000)
@@ -136,12 +138,12 @@ def open_month(page, d: date) -> None:
 def try_book(page, d: date) -> str:
     """Gibt 'booked', 'dry', 'unavailable' oder 'error:<text>' zurueck."""
     page.goto(LOAD_URL, wait_until="domcontentloaded")
-    page.locator('[aria-label="Select a date."] button').first.wait_for(timeout=45000)
+    page.locator(DAY_BUTTONS).first.wait_for(timeout=45000)
     wait_for_availability(page)
     open_month(page, d)
     day_btn = page.locator(f'button[aria-label^="{date_label(d)}"]')
     if not day_btn.count():
-        labels = page.locator('[aria-label="Select a date."] button').evaluate_all(
+        labels = page.locator(DAY_BUTTONS).evaluate_all(
             "els => els.slice(0, 4).map(e => e.getAttribute('aria-label') + ' | ' + e.innerText)")
         print(f"  Kalendertag {date_label(d)} nicht gefunden. Beispiele: {labels}", flush=True)
         print(f"  URL: {page.url}", flush=True)

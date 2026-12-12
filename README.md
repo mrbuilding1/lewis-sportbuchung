@@ -3,7 +3,7 @@
 Bucht automatisch die TASS S&C "Drop In Session" am Montag, Donnerstag und Freitag um 12:00 (Londoner Zeit).
 
 - Laeuft taeglich zweimal ueber GitHub Actions (`.github/workflows/book.yml`).
-- Bucht jeden passenden freien Termin zwischen 24 Stunden und 28 Tagen im Voraus.
+- Bucht jeden passenden freien Termin zwischen 24 Stunden und 20 Tagen im Voraus.
 - Schickt nach jeder Buchung eine Push-Nachricht ueber die App **ntfy**.
 - Alle Buchungen stehen in `bookings.json`.
 
