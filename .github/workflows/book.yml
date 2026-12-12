@@ -2,8 +2,7 @@ name: Sport buchen
 
 on:
   schedule:
-    - cron: "15 7 * * *"   # taeglich ca. 07:15 UTC
-    - cron: "15 19 * * *"  # zweiter Versuch abends
+    - cron: "15 * * * *"   # stuendlich (holt neue Eintraege von der Webseite ab)
   workflow_dispatch:
     inputs:
       dry_run:
@@ -29,6 +28,7 @@ jobs:
         env:
           # Geheimer Kanalname, unter Settings > Secrets > Actions als NTFY_TOPIC hinterlegt.
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          BOOKING_PIN: ${{ secrets.BOOKING_PIN }}
           # SCHARF_GESCHALTET: "nein" = automatische Laeufe buchen nur zum Test.
           SCHARF_GESCHALTET: "ja"
           DRY_RUN: ${{ github.event.inputs.dry_run || '' }}
@@ -39,5 +39,5 @@ jobs:
           python dashboard.py
           git config user.name "booking-bot"
           git config user.email "booking-bot@users.noreply.github.com"
-          git add bookings.json docs 2>/dev/null || true
+          git add bookings.json plan.json docs 2>/dev/null || true
           git diff --cached --quiet || (git commit -m "Neue Buchung" && git push)

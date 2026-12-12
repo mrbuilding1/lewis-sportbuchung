@@ -4,23 +4,102 @@
 <title>Sport-Buchungen</title>
 <style>
  body{font-family:-apple-system,system-ui,sans-serif;margin:0;background:#f4f5f7;color:#1d2433}
- main{max-width:520px;margin:0 auto;padding:24px 16px}
+ main{max-width:560px;margin:0 auto;padding:24px 16px 48px}
  h1{font-size:22px;margin:0 0 4px} .sub{color:#667;font-size:14px;margin-bottom:20px}
- .stats{display:flex;gap:12px;margin-bottom:24px}
+ .stats{display:flex;gap:12px;margin-bottom:8px}
  .stat{flex:1;background:#fff;border-radius:12px;padding:14px;box-shadow:0 1px 2px #0001}
  .stat b{display:block;font-size:28px} .stat span{color:#667;font-size:13px}
- h2{font-size:15px;color:#445;margin:20px 0 8px}
+ h2{font-size:15px;color:#445;margin:24px 0 8px}
  ul{list-style:none;padding:0;margin:0;background:#fff;border-radius:12px;box-shadow:0 1px 2px #0001}
- li{display:flex;justify-content:space-between;padding:12px 14px;border-bottom:1px solid #eef}
+ li{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:12px 14px;border-bottom:1px solid #eef}
  li:last-child{border-bottom:0} .past{color:#889} .empty{color:#889;justify-content:center}
  .t{font-variant-numeric:tabular-nums} .warn{color:#b45309;font-size:12px}
+ .card{background:#fff;border-radius:12px;padding:16px;box-shadow:0 1px 2px #0001}
+ .tabs{display:flex;gap:6px;margin-bottom:14px}
+ .tabs button{flex:1;padding:9px;border:1px solid #cfd4de;background:#fff;border-radius:8px;font-size:14px}
+ .tabs button.on{background:#3d4a63;color:#fff;border-color:#3d4a63}
+ label{display:block;font-size:13px;color:#556;margin:10px 0 4px}
+ input,select{width:100%;box-sizing:border-box;padding:10px;border:1px solid #cfd4de;border-radius:8px;font-size:15px;background:#fff}
+ .row{display:flex;gap:10px} .row>div{flex:1}
+ .go{margin-top:16px;width:100%;padding:12px;border:0;border-radius:8px;background:#3d4a63;color:#fff;font-size:15px}
+ .del{border:1px solid #e3c2c2;background:#fff;color:#a33;border-radius:6px;padding:5px 9px;font-size:12px}
+ #msg{margin-top:10px;font-size:14px;min-height:18px} .ok{color:#16794a} .err{color:#a33}
+ .hint{font-size:12px;color:#889;margin-top:8px}
 </style></head><body><main>
 <h1>Sport-Buchungen</h1>
-<div class="sub">Drop In Session &middot; Mo, Do, Fr 12:00 &middot; Stand 12.12.2026</div>
+<div class="sub">Drop In Session &middot; Stand 12.12.2026</div>
 <div class="stats">
  <div class="stat"><b>1</b><span>kommende</span></div>
  <div class="stat"><b>1</b><span>insgesamt gebucht</span></div>
 </div>
-<h2>Kommende Termine</h2><ul><li class="up"><span class="d">Donnerstag, 17.12.2026</span><span class="t">12:00</span></li></ul>
+
+<h2>Kommende Termine</h2><ul><li class="up"><span><b>Lewis</b> &middot; Donnerstag, 17.12.2026</span><span class="t">12:00</span></li></ul>
+
+<h2>Neue Buchung eintragen</h2>
+<div class="card">
+ <div class="tabs"><button type="button" id="t-rec" class="on">Wiederkehrend</button><button type="button" id="t-one">Einmalig</button></div>
+ <label for="name">Name</label><input id="name" maxlength="40" placeholder="Vor- und Nachname">
+ <div id="rec">
+  <div class="row">
+   <div><label for="tag">Tag</label><select id="tag"><option value="0">Montag</option><option value="1">Dienstag</option><option value="2">Mittwoch</option><option value="3">Donnerstag</option><option value="4">Freitag</option></select></div>
+   <div><label for="zeit">Uhrzeit</label><select id="zeit"><option>07:00</option><option>08:00</option><option>09:00</option><option>10:00</option><option>11:00</option><option selected>12:00</option><option>13:00</option><option>14:00</option><option>15:00</option><option>16:00</option><option>17:00</option><option>18:00</option><option>19:00</option></select></div>
+  </div>
+  <label for="dauer">Fuer wie lange</label><select id="dauer"><option value="1">1 Woche</option><option value="2">2 Wochen</option><option value="4">4 Wochen</option><option value="8">8 Wochen</option><option value="12">12 Wochen</option><option value="0">Unbegrenzt</option></select>
+ </div>
+ <div id="one" hidden>
+  <div class="row">
+   <div><label for="datum">Datum</label><input type="date" id="datum"></div>
+   <div><label for="zeit1">Uhrzeit</label><select id="zeit1"><option>07:00</option><option>08:00</option><option>09:00</option><option>10:00</option><option>11:00</option><option selected>12:00</option><option>13:00</option><option>14:00</option><option>15:00</option><option>16:00</option><option>17:00</option><option>18:00</option><option>19:00</option></select></div>
+  </div>
+ </div>
+ <label for="pin">PIN</label><input id="pin" type="password" inputmode="numeric" placeholder="PIN">
+ <button class="go" id="send" type="button">Eintragen</button>
+ <div id="msg"></div>
+ <div class="hint">Wird innerhalb einer Stunde uebernommen und gebucht, sobald der Termin buchbar ist (bis 20 Tage im Voraus). Nur Uhrzeiten, die es im Kursplan gibt, koennen gebucht werden.</div>
+</div>
+
+<h2>Eingetragene Wiederholungen und Einzeltermine</h2><ul><li><span><b>Lewis</b> &middot; jeden Mo, Do, Fr 12:00 &middot; unbegrenzt</span><button class="del" data-id="lewis">Entfernen</button></li></ul>
+
 <h2>Vergangene Termine</h2><ul><li class="empty">Noch keine</li></ul>
-</main></body></html>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+let mode = "recurring";
+$("t-rec").onclick = () => { mode = "recurring"; $("rec").hidden = false; $("one").hidden = true; $("t-rec").className = "on"; $("t-one").className = ""; };
+$("t-one").onclick = () => { mode = "oneoff"; $("rec").hidden = true; $("one").hidden = false; $("t-one").className = "on"; $("t-rec").className = ""; };
+$("pin").value = localStorage.getItem("pin") || "";
+
+async function topic(pin) {
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("lewis-sport:" + pin));
+  return "lsreq-" + [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, "0")).join("").slice(0, 24);
+}
+function say(text, ok) { $("msg").textContent = text; $("msg").className = ok ? "ok" : "err"; }
+
+async function send(payload, okText) {
+  const pin = $("pin").value.trim();
+  if (!pin) return say("Bitte PIN eingeben.", false);
+  localStorage.setItem("pin", pin);
+  try {
+    const r = await fetch("https://ntfy.sh/" + await topic(pin), { method: "POST", body: JSON.stringify(payload) });
+    if (!r.ok) throw new Error(r.status);
+    say(okText, true);
+  } catch (e) { say("Senden fehlgeschlagen, bitte nochmal versuchen.", false); }
+}
+
+$("send").onclick = () => {
+  const name = $("name").value.trim();
+  if (!/^[A-Za-z\u00C0-\u00FF' .\-]{1,40}$/.test(name)) return say("Bitte einen gueltigen Namen eingeben.", false);
+  if (mode === "recurring") {
+    send({ type: "recurring", name, weekday: +$("tag").value, time: $("zeit").value, weeks: +$("dauer").value },
+         "Gesendet. Eine Bestaetigung kommt per Push-Nachricht, wenn die PIN stimmt.");
+  } else {
+    if (!$("datum").value) return say("Bitte ein Datum waehlen.", false);
+    send({ type: "oneoff", name, date: $("datum").value, time: $("zeit1").value },
+         "Gesendet. Eine Bestaetigung kommt per Push-Nachricht, wenn die PIN stimmt.");
+  }
+};
+document.querySelectorAll(".del").forEach(b => b.onclick = () => {
+  if (confirm("Diesen Eintrag entfernen? Schon gebuchte Termine bleiben bestehen.")) send({ type: "delete", id: b.dataset.id }, "Gesendet. Wird innerhalb einer Stunde entfernt.");
+});
+</script>
+</body></html>

@@ -1,27 +1,32 @@
 """
-Bucht automatisch die "Drop In Session" (TASS S&C, Microsoft Bookings)
-fuer Lewis: Montag, Donnerstag und Freitag um 12:00 (Londoner Zeit).
+Bucht automatisch die "Drop In Session" (TASS S&C, Microsoft Bookings).
+
+Was gebucht wird, steht in plan.json:
+  - recurring: wiederkehrende Termine (Name, Wochentage, Uhrzeit, bis wann)
+  - oneoff:    einmalige Termine (Name, Datum, Uhrzeit)
+Neue Eintraege kommen ueber das Formular auf der Webseite (docs/index.html). Das Formular
+schickt sie an einen ntfy-Kanal, der sich aus der PIN ergibt; dieses Skript holt sie dort ab.
 
 Erlaubtes Buchungsfenster laut Seite: fruehestens 30 Tage, spaetestens 24 h vorher.
-Das Skript laeuft taeglich und bucht jeden passenden Termin im Fenster, der noch
-nicht in bookings.json steht. Nach jeder Buchung kommt eine Push-Nachricht ueber
-ntfy aufs Handy.
+Gebucht wird alles, was im Fenster liegt (max. DAYS_AHEAD Tage) und noch nicht in
+bookings.json steht. Nach jeder Buchung kommt eine Push-Nachricht ueber ntfy.
 
-Einstellungen ueber Umgebungsvariablen:
-  NTFY_TOPIC   ntfy-Kanalname ntfy-Kanalname (Pflicht fuer Benachrichtigungen)
-  NAME         Name im Formular (Standard: Lewis)
+Umgebungsvariablen:
+  NTFY_TOPIC   ntfy-Kanal fuer Benachrichtigungen (Secret)
+  BOOKING_PIN  PIN fuer das Formular auf der Webseite (Secret)
   DAYS_AHEAD   wie viele Tage im Voraus maximal gebucht wird (Standard: 20, max 29)
   DRY_RUN      "1" = alles ausfuellen, aber NICHT auf "Book" klicken
 """
+import hashlib
 import json
 import os
+import re
 import sys
 import urllib.request
+import uuid
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
-
-from playwright.sync_api import sync_playwright, TimeoutError as PWTimeout
 
 URL = "https://bookings.cloud.microsoft/book/TASSSCBookingPage@ComputingServices.onmicrosoft.com/"
 # Die Seite leitet sonst nach dem Laden auf diese Adresse um und baut sich neu auf.
@@ -30,73 +35,181 @@ LOAD_URL = URL + "?ismsaljsauthenabled=true"
 #   aria-label="Thursday, December 17, 2026. Times available">
 DAY_BUTTONS = '[role=button][data-value]'
 TZ = ZoneInfo("Europe/London")
-WEEKDAYS = {0: "Montag", 3: "Donnerstag", 4: "Freitag"}  # Mo, Do, Fr
-SLOT_TIME = "12:00"
-NAME = os.environ.get("NAME", "Lewis")
+TAGE = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"]
 DAYS_AHEAD = min(int(os.environ.get("DAYS_AHEAD", "20")), 29)
 DRY_RUN = os.environ.get("DRY_RUN") == "1" or (
     os.environ.get("DRY_RUN", "") == "" and os.environ.get("SCHARF_GESCHALTET", "ja") != "ja")
 NTFY_TOPIC = os.environ.get("NTFY_TOPIC", "").strip()
-STATE = Path(__file__).with_name("bookings.json")
+BOOKING_PIN = os.environ.get("BOOKING_PIN", "").strip()
+HERE = Path(__file__).parent
+STATE = HERE / "bookings.json"
+PLAN = HERE / "plan.json"
+NAME_RE = re.compile(r"^[A-Za-zÀ-ÿ' .\-]{1,40}$")
+TIME_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
+
+
+# ---------------------------------------------------------------- Hilfen
+
+def request_topic(pin: str) -> str:
+    """Gleiche Berechnung wie im Formular (docs/index.html)."""
+    return "lsreq-" + hashlib.sha256(f"lewis-sport:{pin}".encode()).hexdigest()[:24]
 
 
 def notify(title: str, message: str, tags: str = "") -> None:
-    print(f"[notify] {title}: {message}")
+    print(f"[notify] {title}: {message}", flush=True)
     if not NTFY_TOPIC:
         return
     req = urllib.request.Request(
-        f"https://ntfy.sh/{NTFY_TOPIC}",
-        data=message.encode("utf-8"),
-        headers={"Title": title.encode("utf-8"), "Tags": tags},
-        method="POST",
-    )
+        f"https://ntfy.sh/{NTFY_TOPIC}", data=message.encode("utf-8"),
+        headers={"Title": title.encode("utf-8"), "Tags": tags}, method="POST")
     try:
         urllib.request.urlopen(req, timeout=20).read()
     except Exception as e:  # Benachrichtigung darf die Buchung nicht stoppen
         print(f"ntfy fehlgeschlagen: {e}")
 
 
-def load_state() -> dict:
-    if STATE.exists():
-        return json.loads(STATE.read_text())
-    return {"booked": []}
+def load(path: Path, default: dict) -> dict:
+    return json.loads(path.read_text()) if path.exists() else default
 
 
-def save_state(state: dict) -> None:
-    state["booked"].sort(key=lambda b: b["date"])
-    STATE.write_text(json.dumps(state, indent=2, ensure_ascii=False) + "\n")
+def save(path: Path, data: dict) -> None:
+    path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
 
 
-def candidate_dates(booked: set) -> list:
-    now = datetime.now(TZ)
+def pretty(d: date, t: str) -> str:
+    return f"{TAGE[d.weekday()]} {d.strftime('%d.%m.')} um {t}"
+
+
+def now() -> datetime:
+    return datetime.now(TZ)
+
+
+# ---------------------------------------------------------------- Anfragen vom Formular
+
+def fetch_requests(plan: dict) -> bool:
+    """Holt neue Eintraege aus dem Formular und traegt sie in plan.json ein."""
+    if not BOOKING_PIN:
+        return False
+    url = f"https://ntfy.sh/{request_topic(BOOKING_PIN)}/json?poll=1&since=24h"
+    try:
+        lines = urllib.request.urlopen(url, timeout=20).read().decode().splitlines()
+    except Exception as e:
+        print(f"Anfragen abholen fehlgeschlagen: {e}")
+        return False
+    done = set(plan.setdefault("processed_requests", []))
+    changed = False
+    for line in lines:
+        try:
+            msg = json.loads(line)
+        except ValueError:
+            continue
+        if msg.get("event") != "message" or msg.get("id") in done:
+            continue
+        done.add(msg["id"])
+        plan["processed_requests"].append(msg["id"])
+        changed = True
+        try:
+            handle_request(plan, json.loads(msg.get("message", "")))
+        except Exception as e:
+            notify("Eintrag abgelehnt ⚠️", f"Konnte den Eintrag nicht lesen ({e}).", "warning")
+    plan["processed_requests"] = plan["processed_requests"][-300:]
+    return changed
+
+
+def handle_request(plan: dict, r: dict) -> None:
+    kind = r.get("type")
+    if kind == "delete":
+        rid = str(r.get("id", ""))
+        for key in ("recurring", "oneoff"):
+            before = len(plan[key])
+            plan[key] = [x for x in plan[key] if x["id"] != rid]
+            if len(plan[key]) != before:
+                notify("Eintrag entfernt 🗑️", "Wird ab jetzt nicht mehr gebucht. "
+                       "Schon gebuchte Termine bitte selbst absagen.", "wastebasket")
+        return
+    name = str(r.get("name", "")).strip()
+    t = str(r.get("time", ""))
+    if not NAME_RE.match(name):
+        raise ValueError("ungueltiger Name")
+    if not TIME_RE.match(t):
+        raise ValueError("ungueltige Uhrzeit")
+    if kind == "recurring":
+        wd = int(r.get("weekday", -1))
+        weeks = int(r.get("weeks", 0))
+        if not 0 <= wd <= 6 or not 0 <= weeks <= 52:
+            raise ValueError("ungueltiger Tag oder Dauer")
+        until = (now().date() + timedelta(weeks=weeks)).isoformat() if weeks else None
+        plan["recurring"].append({"id": uuid.uuid4().hex[:8], "name": name, "weekdays": [wd],
+                                  "time": t, "until": until})
+        dauer = f"{weeks} Wochen (bis {date.fromisoformat(until).strftime('%d.%m.%Y')})" if weeks else "unbegrenzt"
+        notify(f"Neu: {name}, jeden {TAGE[wd]} {t} 📅", f"Dauer: {dauer}. Wird automatisch gebucht.", "calendar")
+    elif kind == "oneoff":
+        d = date.fromisoformat(str(r.get("date", "")))
+        if not now().date() <= d <= now().date() + timedelta(days=60):
+            raise ValueError("Datum liegt nicht in den naechsten 60 Tagen")
+        plan["oneoff"].append({"id": uuid.uuid4().hex[:8], "name": name, "date": d.isoformat(), "time": t})
+        notify(f"Neu: {name}, einmalig {pretty(d, t)} 📅", "Wird gebucht, sobald es moeglich ist.", "calendar")
+    else:
+        raise ValueError("unbekannter Typ")
+
+
+# ---------------------------------------------------------------- Was ist zu buchen?
+
+def targets(plan: dict, booked: set) -> list:
+    """Liste von (datum, uhrzeit, name) im Buchungsfenster, die noch nicht gebucht sind."""
+    n = now()
     out = []
-    for i in range(1, DAYS_AHEAD + 1):
-        d = (now + timedelta(days=i)).date()
-        start = datetime(d.year, d.month, d.day, 12, 0, tzinfo=TZ)
-        if d.weekday() in WEEKDAYS and start - now > timedelta(hours=24, minutes=5) \
-                and d.isoformat() not in booked:
-            out.append(d)
-    return out
 
+    def ok(d: date, t: str) -> bool:
+        h, m = map(int, t.split(":"))
+        start = datetime(d.year, d.month, d.day, h, m, tzinfo=TZ)
+        return timedelta(hours=24, minutes=5) < start - n and (d - n.date()).days <= DAYS_AHEAD
+
+    for r in plan["recurring"]:
+        for i in range(1, DAYS_AHEAD + 1):
+            d = n.date() + timedelta(days=i)
+            if d.weekday() in r["weekdays"] and (not r["until"] or d.isoformat() <= r["until"]) \
+                    and ok(d, r["time"]) and (d.isoformat(), r["time"], r["name"]) not in booked:
+                out.append((d, r["time"], r["name"]))
+    for o in plan["oneoff"]:
+        d = date.fromisoformat(o["date"])
+        if ok(d, o["time"]) and (o["date"], o["time"], o["name"]) not in booked:
+            out.append((d, o["time"], o["name"]))
+    return sorted(set(out))
+
+
+def expire_oneoffs(plan: dict, booked: set) -> None:
+    """Einmalige Termine, die nicht mehr buchbar sind, entfernen (mit Hinweis, falls nicht gebucht)."""
+    keep = []
+    for o in plan["oneoff"]:
+        d = date.fromisoformat(o["date"])
+        h, m = map(int, o["time"].split(":"))
+        if datetime(d.year, d.month, d.day, h, m, tzinfo=TZ) - now() > timedelta(hours=24):
+            keep.append(o)
+        elif (o["date"], o["time"], o["name"]) not in booked:
+            notify(f"Nicht gebucht: {o['name']}, {pretty(d, o['time'])} ⚠️",
+                   f"Der Termin war nicht frei. Bitte selbst schauen: {URL}", "warning")
+    plan["oneoff"] = keep
+    plan["recurring"] = [r for r in plan["recurring"] if not r["until"] or r["until"] >= now().date().isoformat()]
+
+
+# ---------------------------------------------------------------- Browser
 
 def date_label(d: date) -> str:
-    # z. B. "Thursday, December 17, 2026"
-    return d.strftime("%A, %B %d, %Y")
+    return d.strftime("%A, %B %d, %Y")  # z. B. "Thursday, December 17, 2026"
 
 
 def dump(page, tag: str) -> None:
-    """Speichert Screenshot und HTML zur Fehlersuche (debug/)."""
     Path("debug").mkdir(exist_ok=True)
     try:
         page.screenshot(path=f"debug/{tag}.png", full_page=True)
-        Path(f"debug/{tag}.html").write_text(page.content())
         print(f"  Debug gespeichert: debug/{tag}.png, URL {page.url}", flush=True)
     except Exception as e:
         print(f"  Debug fehlgeschlagen: {e}", flush=True)
 
 
-def fetch_free_dates(page) -> set:
-    """Liest die freien 12:00-Termine direkt aus der Antwort der Seite (diesen und naechsten Monat)."""
+def fetch_free_slots(page, PWTimeout) -> set:
+    """Liest freie (datum, uhrzeit) direkt aus den Daten der Seite (diesen und naechsten Monat)."""
     free = set()
 
     def on_response(r):
@@ -109,12 +222,10 @@ def fetch_free_dates(page) -> set:
         for staff in data.get("staffAvailabilityResponse", []):
             for it in staff.get("availabilityItems", []):
                 start = it.get("startDateTime", {}).get("dateTime", "")
-                # SLOTS_AVAILABLE = Gruppentermin mit freien Plaetzen, AVAILABLE = Trainer frei.
-                # Ob 12:00 wirklich buchbar ist, prueft danach die Seite selbst.
-                if (it.get("status") in ("BOOKINGSAVAILABILITYSTATUS_SLOTS_AVAILABLE",
-                                         "BOOKINGSAVAILABILITYSTATUS_AVAILABLE")
-                        and start[11:16] == SLOT_TIME):
-                    free.add(start[:10])
+                # Ob die Uhrzeit wirklich buchbar ist, prueft danach die Seite selbst.
+                if it.get("status") in ("BOOKINGSAVAILABILITYSTATUS_SLOTS_AVAILABLE",
+                                        "BOOKINGSAVAILABILITYSTATUS_AVAILABLE"):
+                    free.add((start[:10], start[11:16]))
 
     page.on("response", on_response)
     page.goto(LOAD_URL, wait_until="domcontentloaded")
@@ -133,53 +244,32 @@ def fetch_free_dates(page) -> set:
     return free
 
 
-def wait_for_availability(page) -> None:
-    """Wartet, bis der Kalender die freien Tage geladen hat (kommt nach dem Seitenaufbau)."""
-    try:
-        page.locator('[role=button][data-value][aria-label*="Times available"]').first.wait_for(timeout=15000)
-    except PWTimeout:
-        pass  # in diesem Monat ist evtl. wirklich nichts frei
-    page.wait_for_timeout(1000)
-
-
-def open_month(page, d: date) -> None:
-    """Blaettert im Kalender vor, bis der Monat von d sichtbar ist."""
-    for _ in range(3):
-        if page.locator(f'[role=button][aria-label^="{date_label(d)}"]').count():
-            return
-        page.get_by_role("button", name="Next month").click()
-        wait_for_availability(page)
-
-
-def try_book(page, d: date) -> str:
-    """Gibt 'booked', 'dry', 'unavailable' oder 'error:<text>' zurueck."""
+def try_book(page, d: date, t: str, name: str, PWTimeout) -> str:
+    """Gibt 'booked', 'dry', 'unavailable', 'unsure' oder 'error:<text>' zurueck."""
     page.goto(LOAD_URL, wait_until="domcontentloaded")
     page.locator(DAY_BUTTONS).first.wait_for(state="attached", timeout=45000)
-    wait_for_availability(page)
-    open_month(page, d)
-    day_btn = page.locator(f'[role=button][aria-label^="{date_label(d)}"]')
-    if not day_btn.count():
-        labels = page.locator(DAY_BUTTONS).evaluate_all(
-            "els => els.slice(0, 4).map(e => e.getAttribute('aria-label') + ' | ' + e.innerText)")
-        print(f"  Kalendertag {date_label(d)} nicht gefunden. Beispiele: {labels}", flush=True)
-        dump(page, "tag-" + d.isoformat())
+    day = page.locator(f'[role=button][aria-label^="{date_label(d)}"]')
+    for _ in range(3):
+        try:
+            page.locator('[role=button][data-value][aria-label*="Times available"]').first.wait_for(timeout=15000)
+        except PWTimeout:
+            pass
+        page.wait_for_timeout(1000)
+        if day.count():
+            break
+        page.get_by_role("button", name="Next month").click()
+    if not day.count() or "No available times" in (day.first.get_attribute("aria-label") or ""):
         return "unavailable"
-    if "No available times" in (day_btn.first.get_attribute("aria-label") or ""):
-        return "unavailable"
-    day_btn.first.click()
+    day.first.click()
     try:
         page.wait_for_selector('label[for^="timeslot_"]', timeout=15000)
     except PWTimeout:
-        print("  keine Uhrzeiten angezeigt", flush=True)
         return "unavailable"
-
-    slot = page.locator('label[for^="timeslot_"]', has_text=SLOT_TIME)
+    slot = page.locator('label[for^="timeslot_"]', has_text=t)
     if not slot.count():
         return "unavailable"
     slot.first.click()
-
-    page.get_by_placeholder("First and last name *").fill(NAME)
-
+    page.get_by_placeholder("First and last name *").fill(name)
     if DRY_RUN:
         return "dry"
 
@@ -193,65 +283,73 @@ def try_book(page, d: date) -> str:
             page.get_by_role("button", name="Book", exact=True).click()
         resp = resp_info.value
     except PWTimeout:
-        # Geklickt, aber keine eindeutige Antwort: lieber nicht nochmal buchen.
-        return "unsure"
-    if resp.ok:
-        return "booked"
-    return f"error:HTTP {resp.status}"
+        return "unsure"  # geklickt, aber keine eindeutige Antwort: lieber nicht nochmal buchen
+    return "booked" if resp.ok else f"error:HTTP {resp.status}"
 
+
+# ---------------------------------------------------------------- Ablauf
 
 def main() -> int:
-    state = load_state()
-    booked = {b["date"] for b in state["booked"]}
-    todo = candidate_dates(booked)
-    print(f"Pruefe {len(todo)} Termine: {[d.isoformat() for d in todo]}", flush=True)
+    state = load(STATE, {"booked": []})
+    for b in state["booked"]:
+        b.setdefault("name", "Lewis")
+    plan = load(PLAN, {"recurring": [], "oneoff": []})
+
+    fetch_requests(plan)
+    booked = {(b["date"], b["time"], b["name"]) for b in state["booked"]}
+    expire_oneoffs(plan, booked)
+    save(PLAN, plan)
+
+    todo = targets(plan, booked)
+    print(f"Zu buchen: {[(d.isoformat(), t, n) for d, t, n in todo]}", flush=True)
     if not todo:
+        save(STATE, state)
         return 0
 
-    failures = 0
+    from playwright.sync_api import sync_playwright, TimeoutError as PWTimeout
+
+    failures, dry_hits = 0, []
     with sync_playwright() as p:
         browser = p.chromium.launch()
         page = browser.new_page(locale="en-US", timezone_id="Europe/London")
         page.set_default_timeout(20000)
-        free = fetch_free_dates(page)
-        print(f"Frei um {SLOT_TIME}: {sorted(free)}", flush=True)
-        todo = [d for d in todo if d.isoformat() in free]
-        dry_hits = []
-        for d in todo:
-            pretty = f"{WEEKDAYS[d.weekday()]} {d.strftime('%d.%m.')} um {SLOT_TIME}"
+        free = fetch_free_slots(page, PWTimeout)
+        print(f"Frei: {sorted(free)}", flush=True)
+        for d, t, name in todo:
+            if (d.isoformat(), t) not in free:
+                continue
+            label = pretty(d, t)
             try:
-                result = try_book(page, d)
-            except PWTimeout as e:
-                result = f"error:Timeout ({e.__class__.__name__})"
+                result = try_book(page, d, t, name, PWTimeout)
             except Exception as e:
-                result = f"error:{e}"
-            print(d, result, flush=True)
-
+                result = f"error:{e.__class__.__name__}: {str(e)[:200]}"
+            print(d, t, name, result, flush=True)
+            entry = {"date": d.isoformat(), "time": t, "name": name,
+                     "booked_at": now().isoformat(timespec="minutes")}
             if result == "booked":
-                state["booked"].append({"date": d.isoformat(), "time": SLOT_TIME,
-                                        "booked_at": datetime.now(TZ).isoformat(timespec="minutes")})
-                save_state(state)
-                total = len(state["booked"])
-                notify(f"Gebucht: {pretty} ✅",
-                       f"Drop In Session ist gebucht. Das ist Buchung Nr. {total}.",
+                state["booked"].append(entry)
+                save(STATE, state)
+                total = sum(1 for b in state["booked"] if b["name"] == name)
+                notify(f"Gebucht: {name}, {label} ✅", f"Drop In Session ist gebucht ({name}: Buchung Nr. {total}).",
                        "white_check_mark")
             elif result == "unsure":
-                state["booked"].append({"date": d.isoformat(), "time": SLOT_TIME, "unsure": True,
-                                        "booked_at": datetime.now(TZ).isoformat(timespec="minutes")})
-                save_state(state)
-                notify(f"Bitte pruefen: {pretty} ❓",
-                       f"Buchen wurde abgeschickt, aber die Bestaetigung war unklar. Bitte kurz nachsehen: {URL}",
+                entry["unsure"] = True
+                state["booked"].append(entry)
+                save(STATE, state)
+                notify(f"Bitte pruefen: {name}, {label} ❓",
+                       f"Buchen wurde abgeschickt, aber die Bestaetigung war unklar. Bitte nachsehen: {URL}",
                        "question")
             elif result == "dry":
-                dry_hits.append(pretty)
+                dry_hits.append(f"{name} {label}")
             elif result.startswith("error"):
                 failures += 1
-                notify(f"Buchung fehlgeschlagen: {pretty} ⚠️",
-                       f"Bitte selbst buchen: {URL}\n({result})", "warning")
+                notify(f"Buchung fehlgeschlagen: {name}, {label} ⚠️", f"Bitte selbst buchen: {URL}\n({result})",
+                       "warning")
         browser.close()
+    state["booked"].sort(key=lambda b: (b["date"], b["time"], b["name"]))
+    save(STATE, state)
     if DRY_RUN:
-        body = ("Waere gebucht worden: " + ", ".join(dry_hits)) if dry_hits else \
-               "Gerade ist kein passender Termin frei (Mo/Do/Fr 12:00)."
+        body = ("Waere gebucht worden: " + ", ".join(dry_hits)) if dry_hits else "Gerade ist kein passender Termin frei."
         notify("Testlauf fertig 🧪", body + "\nEs wurde nichts gebucht.", "test_tube")
     return 1 if failures else 0
 
