@@ -24,6 +24,8 @@ from zoneinfo import ZoneInfo
 from playwright.sync_api import sync_playwright, TimeoutError as PWTimeout
 
 URL = "https://bookings.cloud.microsoft/book/TASSSCBookingPage@ComputingServices.onmicrosoft.com/"
+# Die Seite leitet sonst nach dem Laden auf diese Adresse um und baut sich neu auf.
+LOAD_URL = URL + "?ismsaljsauthenabled=true"
 TZ = ZoneInfo("Europe/London")
 WEEKDAYS = {0: "Montag", 3: "Donnerstag", 4: "Freitag"}  # Mo, Do, Fr
 SLOT_TIME = "12:00"
@@ -101,8 +103,8 @@ def fetch_free_dates(page) -> set:
                     free.add(start[:10])
 
     page.on("response", on_response)
-    page.goto(URL, wait_until="domcontentloaded")
-    page.wait_for_selector('[aria-label="Select a date."]', timeout=45000)
+    page.goto(LOAD_URL, wait_until="domcontentloaded")
+    page.locator('[aria-label="Select a date."] button').first.wait_for(timeout=45000)
     page.wait_for_timeout(5000)
     try:
         page.get_by_role("button", name="Next month").click(timeout=5000)
@@ -133,8 +135,8 @@ def open_month(page, d: date) -> None:
 
 def try_book(page, d: date) -> str:
     """Gibt 'booked', 'dry', 'unavailable' oder 'error:<text>' zurueck."""
-    page.goto(URL, wait_until="domcontentloaded")
-    page.wait_for_selector('[aria-label="Select a date."]', timeout=45000)
+    page.goto(LOAD_URL, wait_until="domcontentloaded")
+    page.locator('[aria-label="Select a date."] button').first.wait_for(timeout=45000)
     wait_for_availability(page)
     open_month(page, d)
     day_btn = page.locator(f'button[aria-label^="{date_label(d)}"]')
