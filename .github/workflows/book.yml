@@ -1,0 +1,38 @@
+name: Sport buchen
+
+on:
+  schedule:
+    - cron: "15 7 * * *"   # taeglich ca. 07:15 UTC
+    - cron: "15 19 * * *"  # zweiter Versuch abends
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Testlauf ohne echte Buchung (1 = ja)"
+        default: "1"
+
+permissions:
+  contents: write
+
+concurrency: booking
+
+jobs:
+  book:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install playwright==1.49.1 && python -m playwright install --with-deps chromium
+      - name: Buchen
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          DRY_RUN: ${{ github.event.inputs.dry_run || '0' }}
+        run: python book.py
+      - name: Buchungsliste speichern
+        if: always()
+        run: |
+          git config user.name "booking-bot"
+          git config user.email "booking-bot@users.noreply.github.com"
+          git add bookings.json 2>/dev/null || true
+          git diff --cached --quiet || (git commit -m "Neue Buchung" && git push)
