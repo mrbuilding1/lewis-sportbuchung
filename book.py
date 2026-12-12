@@ -79,19 +79,32 @@ def date_label(d: date) -> str:
     return d.strftime("%A, %B %d, %Y")
 
 
+def wait_for_availability(page) -> None:
+    """Wartet, bis der Kalender die freien Tage geladen hat (kommt nach dem Seitenaufbau)."""
+    try:
+        page.wait_for_function(
+            """() => [...document.querySelectorAll('button[aria-label]')]
+                     .some(b => b.getAttribute('aria-label').includes('Times available'))""",
+            timeout=25000)
+    except PWTimeout:
+        pass  # in diesem Monat ist evtl. wirklich nichts frei
+    page.wait_for_timeout(1000)
+
+
 def open_month(page, d: date) -> None:
     """Blaettert im Kalender vor, bis der Monat von d sichtbar ist."""
     for _ in range(3):
         if page.locator(f'button[aria-label^="{date_label(d)}"]').count():
             return
         page.get_by_role("button", name="Next month").click()
-        page.wait_for_timeout(1500)
+        wait_for_availability(page)
 
 
 def try_book(page, d: date) -> str:
     """Gibt 'booked', 'dry', 'unavailable' oder 'error:<text>' zurueck."""
     page.goto(URL, wait_until="networkidle")
     page.wait_for_selector('[aria-label="Select a date."]', timeout=30000)
+    wait_for_availability(page)
     open_month(page, d)
     day_btn = page.locator(f'button[aria-label^="{date_label(d)}"]')
     if not day_btn.count():
@@ -99,7 +112,10 @@ def try_book(page, d: date) -> str:
     if "No available times" in (day_btn.first.get_attribute("aria-label") or ""):
         return "unavailable"
     day_btn.first.click()
-    page.wait_for_timeout(1500)
+    try:
+        page.wait_for_selector('label[for^="timeslot_"]', timeout=15000)
+    except PWTimeout:
+        return "unavailable"
 
     slot = page.locator('label[for^="timeslot_"]', has_text=SLOT_TIME)
     if not slot.count():
