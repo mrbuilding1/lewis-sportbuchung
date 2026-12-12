@@ -139,7 +139,10 @@ def try_book(page, d: date) -> str:
     open_month(page, d)
     day_btn = page.locator(f'button[aria-label^="{date_label(d)}"]')
     if not day_btn.count():
-        print(f"  Kalendertag {date_label(d)} nicht gefunden", flush=True)
+        labels = page.locator('[aria-label="Select a date."] button').evaluate_all(
+            "els => els.slice(0, 4).map(e => e.getAttribute('aria-label') + ' | ' + e.innerText)")
+        print(f"  Kalendertag {date_label(d)} nicht gefunden. Beispiele: {labels}", flush=True)
+        print(f"  URL: {page.url}", flush=True)
         return "unavailable"
     if "No available times" in (day_btn.first.get_attribute("aria-label") or ""):
         return "unavailable"
