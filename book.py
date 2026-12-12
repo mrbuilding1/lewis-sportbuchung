@@ -79,10 +79,41 @@ def date_label(d: date) -> str:
     return d.strftime("%A, %B %d, %Y")
 
 
+def fetch_free_dates(page) -> set:
+    """Liest die freien 12:00-Termine direkt aus der Antwort der Seite (diesen und naechsten Monat)."""
+    free = set()
+
+    def on_response(r):
+        if "GetStaffAvailability" not in r.url or not r.ok:
+            return
+        try:
+            data = r.json()
+        except Exception:
+            return
+        for staff in data.get("staffAvailabilityResponse", []):
+            for it in staff.get("availabilityItems", []):
+                start = it.get("startDateTime", {}).get("dateTime", "")
+                if (it.get("status") == "BOOKINGSAVAILABILITYSTATUS_SLOTS_AVAILABLE"
+                        and it.get("serviceId") and start[11:16] == SLOT_TIME):
+                    free.add(start[:10])
+
+    page.on("response", on_response)
+    page.goto(URL, wait_until="domcontentloaded")
+    page.wait_for_selector('[aria-label="Select a date."]', timeout=45000)
+    page.wait_for_timeout(5000)
+    try:
+        page.get_by_role("button", name="Next month").click(timeout=5000)
+        page.wait_for_timeout(5000)
+    except PWTimeout:
+        pass
+    page.remove_listener("response", on_response)
+    return free
+
+
 def wait_for_availability(page) -> None:
     """Wartet, bis der Kalender die freien Tage geladen hat (kommt nach dem Seitenaufbau)."""
     try:
-        page.locator('button[aria-label*="Times available"]').first.wait_for(timeout=25000)
+        page.locator('button[aria-label*="Times available"]').first.wait_for(timeout=15000)
     except PWTimeout:
         pass  # in diesem Monat ist evtl. wirklich nichts frei
     page.wait_for_timeout(1000)
@@ -99,8 +130,8 @@ def open_month(page, d: date) -> None:
 
 def try_book(page, d: date) -> str:
     """Gibt 'booked', 'dry', 'unavailable' oder 'error:<text>' zurueck."""
-    page.goto(URL, wait_until="networkidle")
-    page.wait_for_selector('[aria-label="Select a date."]', timeout=30000)
+    page.goto(URL, wait_until="domcontentloaded")
+    page.wait_for_selector('[aria-label="Select a date."]', timeout=45000)
     wait_for_availability(page)
     open_month(page, d)
     day_btn = page.locator(f'button[aria-label^="{date_label(d)}"]')
@@ -145,7 +176,7 @@ def main() -> int:
     state = load_state()
     booked = {b["date"] for b in state["booked"]}
     todo = candidate_dates(booked)
-    print(f"Pruefe {len(todo)} Termine: {[d.isoformat() for d in todo]}")
+    print(f"Pruefe {len(todo)} Termine: {[d.isoformat() for d in todo]}", flush=True)
     if not todo:
         return 0
 
@@ -153,6 +184,11 @@ def main() -> int:
     with sync_playwright() as p:
         browser = p.chromium.launch()
         page = browser.new_page(locale="en-GB", timezone_id="Europe/London")
+        page.set_default_timeout(20000)
+        free = fetch_free_dates(page)
+        print(f"Frei um {SLOT_TIME}: {sorted(free)}", flush=True)
+        todo = [d for d in todo if d.isoformat() in free]
+        dry_hits = []
         for d in todo:
             pretty = f"{WEEKDAYS[d.weekday()]} {d.strftime('%d.%m.')} um {SLOT_TIME}"
             try:
@@ -161,7 +197,7 @@ def main() -> int:
                 result = f"error:Timeout ({e.__class__.__name__})"
             except Exception as e:
                 result = f"error:{e}"
-            print(d, result)
+            print(d, result, flush=True)
 
             if result == "booked":
                 state["booked"].append({"date": d.isoformat(), "time": SLOT_TIME,
@@ -179,14 +215,16 @@ def main() -> int:
                        f"Buchen wurde abgeschickt, aber die Bestaetigung war unklar. Bitte kurz nachsehen: {URL}",
                        "question")
             elif result == "dry":
-                print(f"DRY_RUN: {pretty} waere gebucht worden")
-                notify(f"Testlauf: {pretty} waere gebucht worden 🧪",
-                       "Nur ein Test, es wurde nichts gebucht.", "test_tube")
+                dry_hits.append(pretty)
             elif result.startswith("error"):
                 failures += 1
                 notify(f"Buchung fehlgeschlagen: {pretty} ⚠️",
                        f"Bitte selbst buchen: {URL}\n({result})", "warning")
         browser.close()
+    if DRY_RUN:
+        body = ("Waere gebucht worden: " + ", ".join(dry_hits)) if dry_hits else \
+               "Gerade ist kein passender Termin frei (Mo/Do/Fr 12:00)."
+        notify("Testlauf fertig 🧪", body + "\nEs wurde nichts gebucht.", "test_tube")
     return 1 if failures else 0
 
 
