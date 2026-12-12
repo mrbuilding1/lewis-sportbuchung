@@ -139,6 +139,7 @@ def try_book(page, d: date) -> str:
     open_month(page, d)
     day_btn = page.locator(f'button[aria-label^="{date_label(d)}"]')
     if not day_btn.count():
+        print(f"  Kalendertag {date_label(d)} nicht gefunden", flush=True)
         return "unavailable"
     if "No available times" in (day_btn.first.get_attribute("aria-label") or ""):
         return "unavailable"
@@ -146,6 +147,7 @@ def try_book(page, d: date) -> str:
     try:
         page.wait_for_selector('label[for^="timeslot_"]', timeout=15000)
     except PWTimeout:
+        print("  keine Uhrzeiten angezeigt", flush=True)
         return "unavailable"
 
     slot = page.locator('label[for^="timeslot_"]', has_text=SLOT_TIME)
@@ -186,7 +188,7 @@ def main() -> int:
     failures = 0
     with sync_playwright() as p:
         browser = p.chromium.launch()
-        page = browser.new_page(locale="en-GB", timezone_id="Europe/London")
+        page = browser.new_page(locale="en-US", timezone_id="Europe/London")
         page.set_default_timeout(20000)
         free = fetch_free_dates(page)
         print(f"Frei um {SLOT_TIME}: {sorted(free)}", flush=True)
